@@ -418,6 +418,33 @@ export function LandingPage() {
                         </p>
                     </div>
 
+                    {/* The promo video (37 s, no sound; demo school only). Self-hosted on purpose:
+                        a YouTube embed would hand every visitor to Google (cookies, consent, privacy
+                        statement) and needs a CSP change; 'self' already allows this. Nothing loads
+                        until play (preload="none" + poster), so it costs the page nothing. 16:9 from
+                        sm up, 9:16 on phones; the hidden one never downloads. No autoplay. */}
+                    <figure className="mt-11">
+                        <video
+                            className="hidden h-auto w-full rounded-2xl border border-border bg-primary-900 shadow-lg sm:block"
+                            width={1920} height={1080} controls preload="none" playsInline
+                            poster="/video/promo-16x9-poster.jpg"
+                            aria-label="Video van 37 seconden zonder geluid: aanwezigheden nemen op de gsm, de puntenlijst met gewogen gemiddelden, het tweetalige rapport en het startscherm van een leerling, in een voorbeeldschool."
+                        >
+                            <source src="/video/promo-16x9.mp4" type="video/mp4" />
+                        </video>
+                        <video
+                            className="mx-auto block h-auto max-h-[80svh] w-full max-w-sm rounded-2xl border border-border bg-primary-900 shadow-lg sm:hidden"
+                            width={1080} height={1920} controls preload="none" playsInline
+                            poster="/video/promo-9x16-poster.jpg"
+                            aria-label="Video van 37 seconden zonder geluid: aanwezigheden nemen op de gsm, de puntenlijst met gewogen gemiddelden, het tweetalige rapport en het startscherm van een leerling, in een voorbeeldschool."
+                        >
+                            <source src="/video/promo-9x16.mp4" type="video/mp4" />
+                        </video>
+                        <figcaption className="mt-3 text-sm text-gray-500">
+                            MasjidConnect in 37 seconden (zonder geluid).
+                        </figcaption>
+                    </figure>
+
                     <div className="mt-11 grid items-start gap-8 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
                         {/* The rapport is captured as the document itself, so it needs
                             no browser chrome — it is a page, not a screen. */}
