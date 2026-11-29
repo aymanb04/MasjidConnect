@@ -11,7 +11,8 @@ export const metadata: Metadata = {
         'schools in Belgium. Multi-tenant, built on Next.js and Postgres row-level security.',
     alternates: {
         canonical: `${SITE_URL}/en`,
-        languages: { 'nl-BE': SITE_URL, en: `${SITE_URL}/en` },
+        // Same set as the Dutch page (hreflang must be reciprocal); x-default = the Dutch page.
+        languages: { nl: SITE_URL, 'nl-BE': SITE_URL, en: `${SITE_URL}/en`, 'x-default': SITE_URL },
     },
     openGraph: {
         type: 'website',
