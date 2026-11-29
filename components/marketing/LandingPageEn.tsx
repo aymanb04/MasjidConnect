@@ -135,7 +135,8 @@ export function LandingPageEn() {
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-500">
                             <MeemMark className="text-white" size={22} />
                         </span>
-                        <span className="font-semibold text-gray-900">MasjidConnect</span>
+                        {/* Below 360px the wordmark plus NL and Contact are a few px too wide. */}
+                        <span className="font-semibold text-gray-900 [@media(max-width:359px)]:sr-only">MasjidConnect</span>
                     </Link>
 
                     <div className="hidden items-center gap-7 text-sm text-gray-600 md:flex">
@@ -146,7 +147,7 @@ export function LandingPageEn() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <Link href="/" hrefLang="nl" lang="nl" className="btn-ghost hidden sm:inline-flex" title="Nederlands">NL</Link>
+                        <Link href="/" hrefLang="nl" lang="nl" className="btn-ghost px-2 sm:px-2.5" title="Nederlands">NL</Link>
                         <a href="#contact" className="btn-primary">Contact</a>
                     </div>
                 </nav>

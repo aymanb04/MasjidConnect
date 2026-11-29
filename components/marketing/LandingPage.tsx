@@ -240,10 +240,11 @@ export function LandingPage() {
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-500">
                             <MeemMark className="text-white" size={22} />
                         </span>
-                        {/* Below 360px the wordmark plus both buttons are ~45px too
-                            wide (sideways scroll at 320px). The badge stays as the
-                            brand mark; the name is in the hero and the footer. */}
-                        <span className="font-semibold text-gray-900 [@media(max-width:359px)]:sr-only">MasjidConnect</span>
+                        {/* Below 420px the wordmark plus EN, Inloggen and Demo don't fit
+                            (sideways scroll at 375/390px since EN shows on phones, 2026-11-29;
+                            before that the limit was 360px). The badge stays as the brand
+                            mark; the name is in the hero and the footer. */}
+                        <span className="font-semibold text-gray-900 [@media(max-width:419px)]:sr-only">MasjidConnect</span>
                     </div>
 
                     {/* lg, not md: between 768 and ~1000px the four links wrapped to two lines and
@@ -263,7 +264,7 @@ export function LandingPage() {
                             drops its second word instead, so both still fit 390px. */}
                         {/* For international visitors (and recruiters): the app is
                             Dutch-only, the /en page explains it in English. */}
-                        <Link href="/en" hrefLang="en" lang="en" className="btn-ghost hidden px-2.5 sm:inline-flex" title="English">EN</Link>
+                        <Link href="/en" hrefLang="en" lang="en" className="btn-ghost px-2 sm:px-2.5" title="English">EN</Link>
                         <Link href="/login" className="btn-ghost">Inloggen</Link>
                         <a href="#demo" className="btn-primary whitespace-nowrap">
                             {/* One flex child, not two: .btn is inline-flex gap-2, so a
