@@ -98,7 +98,7 @@ export default function RapportenAfdrukkenPage() {
     ])
     const yearIds = Array.from(new Set(list.map(c => c.school_year_id)))
     const [{ data: tn, error: tnErr }, { data: yrs, error: yrsErr }] = await Promise.all([
-      supabase.from('tenants').select('name, address, city, email, logo_url').eq('id', profile!.tenant_id).maybeSingle(),
+      supabase.from('tenants').select('name, address, city, email, logo_url, logo_bg').eq('id', profile!.tenant_id).maybeSingle(),
       yearIds.length ? supabase.from('school_years').select('id, name').in('id', yearIds) : Promise.resolve({ data: [] as any[], error: null }),
     ])
     // Caught by the caller: better no print than report cards without the school's name.
@@ -190,6 +190,7 @@ export default function RapportenAfdrukkenPage() {
             schoolName={tenant?.name ?? 'MasjidConnect'}
             schoolLines={tenant ? [tenant.address, tenant.city, tenant.email].filter(Boolean) : []}
             logoUrl={tenant?.logo_url}
+            logoBg={tenant?.logo_bg}
             studentName={n ? `${n.first_name} ${n.last_name}` : ''}
             level={c.level_snapshot ?? ''}
             schoolYearName={years[c.school_year_id] ?? ''}

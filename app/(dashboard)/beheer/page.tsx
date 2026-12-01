@@ -7,7 +7,7 @@ import { sortClasses } from '@/lib/class-order'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { getRoleBadge, formatDate } from '@/lib/utils'
-import { Users, GraduationCap, Mail, Shield, Archive, ChevronDown, ChevronRight, X, Loader2, Search, CalendarDays, ArrowLeftRight, Pencil } from 'lucide-react'
+import { Users, GraduationCap, Mail, Shield, Archive, ChevronDown, ChevronRight, X, Loader2, Search, CalendarDays, ArrowLeftRight, Pencil, Image as ImageIcon } from 'lucide-react'
 import Link from 'next/link'
 import { InviteUserButton } from '@/components/features/admin/InviteUserButton'
 import { CreateClassButton } from '@/components/features/admin/CreateClassButton'
@@ -19,6 +19,7 @@ import { EditUserModal } from '@/components/features/admin/EditUserModal'
 import { ResetPasswordButton } from '@/components/features/admin/ResetPasswordButton'
 import { ExportUserButton } from '@/components/features/admin/ExportUserButton'
 import { PROFILE_COLUMNS, withContacts } from '@/lib/profile-contacts'
+import LogoUploader from '@/components/features/admin/LogoUploader'
 
 export default function BeheerPage() {
   const { profile, loading: profileLoading } = useProfile()
@@ -40,6 +41,7 @@ export default function BeheerPage() {
   const [expandedClass, setExpandedClass]     = useState<string | null>(null)
   const [classStudents, setClassStudents]     = useState<Record<string, any[]>>({})
   const [studentsLoading, setStudentsLoading] = useState<Record<string, boolean>>({})
+  const [school, setSchool] = useState<{ name: string; logo_url: string | null; logo_icon_url: string | null; logo_bg: string | null } | null>(null)
 
   useEffect(() => {
     if (!profile) return
@@ -56,16 +58,17 @@ export default function BeheerPage() {
     setLoading(true)
     setLoadErr(null)
 
-    const [{ data: u, error: uErr }, { data: c, error: cErr }, { data: inv, error: invErr }] = await Promise.all([
+    const [{ data: u, error: uErr }, { data: c, error: cErr }, { data: inv, error: invErr }, { data: sch, error: schErr }] = await Promise.all([
       supabase.from('profiles').select(PROFILE_COLUMNS).eq('tenant_id', tid).eq('is_active', true).order('last_name'),
       supabase.from('classes')
         .select('*, school_years(name), groups(name, created_at), class_students(id), class_teachers(profiles(first_name, last_name))')
         .eq('tenant_id', tid).eq('is_archived', false),
       supabase.from('invitations').select('*').eq('tenant_id', tid).is('accepted_at', null)
         .order('created_at', { ascending: false }),
+      supabase.from('tenants').select('name, logo_url, logo_icon_url, logo_bg').eq('id', tid).maybeSingle(),
     ])
 
-    const firstErr = uErr || cErr || invErr
+    const firstErr = uErr || cErr || invErr || schErr
     if (firstErr) { console.error(firstErr); setLoadErr(firstErr); setLoading(false); return }
     // E-mail + phone come from get_profile_contacts (migration 51).
     const { data: withC, error: cErr2 } = await withContacts(supabase, (u ?? []) as unknown as { id: string }[])
@@ -75,6 +78,7 @@ export default function BeheerPage() {
       ...x, group_name: x.groups?.name, group_created_at: x.groups?.created_at,
     }))))
     setInvitations(inv ?? [])
+    setSchool(sch ?? null)
     setLoading(false)
   }
 
@@ -431,6 +435,18 @@ export default function BeheerPage() {
             onClose={() => setEditUser(null)}
             onSaved={loadData}
           />
+        )}
+
+        {/* Logo van de school (the admin's own school; super_admin sets it in Superadmin) */}
+        {profile.role === 'admin' && school && (
+          <div className="card p-6 lg:col-span-2">
+            <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-1">
+              <ImageIcon size={17} className="text-primary-600"/> Logo van de school
+            </h2>
+            <p className="text-sm text-gray-500 mb-4">Staat in de zijbalk, bovenaan op de telefoon en op de rapporten.</p>
+            <LogoUploader schoolName={school.name} current={school}
+              onSaved={next => setSchool(s => s ? { ...s, ...next } : s)} />
+          </div>
         )}
 
         {/* Openstaande uitnodigingen */}

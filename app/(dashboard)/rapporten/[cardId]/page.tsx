@@ -68,7 +68,7 @@ export default function RapportCardPage() {
       supabase.from('rapport_lines').select('id, class_id, subject_snapshot, result, comment, mark, done_at')
         .eq('rapport_card_id', c.id).order('subject_snapshot'),
       supabase.from('profiles').select('first_name, last_name').eq('id', c.student_id).maybeSingle(),
-      supabase.from('tenants').select('name, address, city, email, logo_url').eq('id', c.tenant_id).maybeSingle(),
+      supabase.from('tenants').select('name, address, city, email, logo_url, logo_bg').eq('id', c.tenant_id).maybeSingle(),
       supabase.from('school_years').select('name').eq('id', c.school_year_id).maybeSingle(),
     ])
     // A failed lines read showed (and printed) a report card with no subjects.
@@ -384,6 +384,7 @@ export default function RapportCardPage() {
           schoolName={tenant?.name ?? 'MasjidConnect'}
           schoolLines={schoolLines}
           logoUrl={tenant?.logo_url}
+          logoBg={tenant?.logo_bg}
           studentName={studentName}
           level={card.level_snapshot ?? ''}
           schoolYearName={yearName}

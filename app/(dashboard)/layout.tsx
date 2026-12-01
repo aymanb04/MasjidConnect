@@ -6,6 +6,8 @@ import { useProfile } from '@/lib/hooks/useProfile'
 import { needsTermsAcceptance } from '@/lib/terms'
 import { supabase } from '@/lib/supabase/singleton'
 import Sidebar from '@/components/layout/Sidebar'
+import { SchoolLogo } from '@/components/ui/SchoolLogo'
+import { TENANT_UPDATED } from '@/components/features/admin/LogoUploader'
 import { FeedbackButton } from '@/components/features/feedback/FeedbackButton'
 import type { Tenant } from '@/lib/types'
 import { Menu } from 'lucide-react'
@@ -30,10 +32,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }, [loading, profile])
 
     useEffect(() => {
-        if (profile?.tenant_id) {
-            supabase.from('tenants').select('*').eq('id', profile.tenant_id).single()
-                .then(({ data }) => setTenant(data))
-        }
+        if (!profile?.tenant_id) return
+        const tid = profile.tenant_id
+        const load = () => supabase.from('tenants').select('*').eq('id', tid).single()
+            .then(({ data, error }) => { if (error) console.error(error); else setTenant(data) })
+        load()
+        // A new logo in Beheer shows in the sidebar and phone bar at once.
+        window.addEventListener(TENANT_UPDATED, load)
+        return () => window.removeEventListener(TENANT_UPDATED, load)
     }, [profile])
 
     if (loading) {
@@ -94,8 +100,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     >
                         <Menu size={20} />
                     </button>
-                    <span className="font-semibold text-sm text-gray-900 truncate px-2">
-                        {tenant?.name ?? 'MasjidConnect'}
+                    {/* The school's logo next to its name: phones are where most people use
+                        the app, and the bar used to show the name only. */}
+                    <span className="flex items-center gap-2 min-w-0 px-2">
+                        <SchoolLogo tenant={tenant} variant="full" maxWidth={112} maxHeight={28} className="flex-shrink-0" />
+                        <span className="font-semibold text-sm text-gray-900 truncate">
+                            {tenant?.name ?? 'MasjidConnect'}
+                        </span>
                     </span>
                     <div className="w-7 flex-shrink-0" />
                 </div>

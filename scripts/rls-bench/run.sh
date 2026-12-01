@@ -104,6 +104,13 @@ echo "SELECT bench.census('without53')" | q >/dev/null || exit 1
 ( echo "SET check_function_bodies = off;"; cat supabase/53_rapport_marks.sql ) | q >/dev/null || { echo "FAIL  re-applying 53"; exit 1; }
 changed53=$(echo "SELECT count(*) FROM bench.results a JOIN bench.results b ON a.label='with53' AND b.label='without53' AND (a.who,a.tbl,a.metric)=(b.who,b.tbl,b.metric) WHERE a.value IS DISTINCT FROM b.value" | q)
 echo "── 53 changes $changed53 own-school outcomes (expect 0)"
+# 54 (logo background) is a column only: census with and without it, rollback must load.
+echo "SELECT bench.census('with54')" | q >/dev/null || exit 1
+q < supabase/54_rollback.sql >/dev/null || { echo "FAIL  54_rollback.sql"; exit 1; }
+echo "SELECT bench.census('without54')" | q >/dev/null || exit 1
+( echo "SET check_function_bodies = off;"; cat supabase/54_tenant_logo_bg.sql ) | q >/dev/null || { echo "FAIL  re-applying 54"; exit 1; }
+changed54=$(echo "SELECT count(*) FROM bench.results a JOIN bench.results b ON a.label='with54' AND b.label='without54' AND (a.who,a.tbl,a.metric)=(b.who,b.tbl,b.metric) WHERE a.value IS DISTINCT FROM b.value" | q)
+echo "── 54 changes $changed54 own-school outcomes (expect 0)"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -153,6 +160,7 @@ echo "$columns" | grep -q "^PASS" || { echo "FAIL  contact column checks printed
 echo "$marks" | grep -q "^FAIL" && { echo "FAIL  rapport marks checks (above)"; fail=1; }
 echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed nothing"; fail=1; }
 [ "$changed53" = "0" ]     || { echo "FAIL  migration 53 changes $changed53 outcomes"; fail=1; }
+[ "$changed54" = "0" ]     || { echo "FAIL  migration 54 changes $changed54 outcomes"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
 [ "$walls" = "$tables" ]   || { echo "FAIL  $walls walls for $tables tables"; fail=1; }
