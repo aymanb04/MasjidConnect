@@ -143,17 +143,17 @@ export default function LogoUploader({ schoolName, current, tenantId, onSaved }:
           </div>
 
           {/* Every place the logo appears, at its real size. */}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <figure className="rounded-xl border border-border bg-white p-4">
+          <div className="grid gap-3 sm:grid-cols-2 min-w-0">
+            <figure className="rounded-xl border border-border bg-white p-4 min-w-0 overflow-hidden">
               <figcaption className="text-xs text-gray-400 mb-2">Zijbalk (computer)</figcaption>
-              <div className="w-[200px]">
+              <div className="w-[200px] max-w-full">
                 <SchoolLogo tenant={shown} variant="full" maxWidth={196} maxHeight={44} className="mb-2.5" />
                 <div className="font-semibold text-gray-900 text-sm truncate">{schoolName}</div>
               </div>
             </figure>
-            <figure className="rounded-xl border border-border bg-white p-4">
+            <figure className="rounded-xl border border-border bg-white p-4 min-w-0 overflow-hidden">
               <figcaption className="text-xs text-gray-400 mb-2">Bovenbalk (telefoon)</figcaption>
-              <div className="flex items-center justify-between border border-gray-200 rounded-lg px-3 py-3 max-w-[340px]">
+              <div className="flex items-center justify-between border border-gray-200 rounded-lg px-3 py-3 max-w-[340px] min-w-0">
                 <Menu size={20} className="text-gray-600 flex-shrink-0" />
                 <span className="flex items-center gap-2 min-w-0 px-2">
                   <SchoolLogo tenant={shown} variant="full" maxWidth={112} maxHeight={28} className="flex-shrink-0" />
@@ -162,16 +162,16 @@ export default function LogoUploader({ schoolName, current, tenantId, onSaved }:
                 <span className="w-7 flex-shrink-0" />
               </div>
             </figure>
-            <figure className="rounded-xl border border-border bg-white p-4 sm:col-span-2">
+            <figure className="rounded-xl border border-border bg-white p-4 sm:col-span-2 min-w-0 overflow-hidden">
               <figcaption className="text-xs text-gray-400 mb-2">Rapport (bovenaan het blad)</figcaption>
               <div className="flex items-start justify-between gap-4 border-b-2 border-gray-800 pb-2">
-                <div className="text-left text-xs leading-relaxed">
+                <div className="text-left text-xs leading-relaxed min-w-0">
                   <div className="font-bold text-sm">{schoolName}</div>
                   <div className="text-gray-500">Adres · Gemeente</div>
                 </div>
-                <span className={shown.logo_bg === 'dark' ? 'rounded-md px-2.5 py-1.5 bg-gray-800' : ''}>
+                <span className={`flex-shrink min-w-0 ${shown.logo_bg === 'dark' ? 'rounded-md px-2.5 py-1.5 bg-gray-800' : ''}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- preview of a local file */}
-                  <img src={shown.logo_url!} alt="" className="block w-auto h-auto" style={{ maxHeight: 56, maxWidth: 265 }} />
+                  <img src={shown.logo_url!} alt="" className="block w-auto h-auto max-w-full" style={{ maxHeight: 56, maxWidth: 'min(265px, 100%)' }} />
                 </span>
               </div>
             </figure>
