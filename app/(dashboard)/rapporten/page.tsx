@@ -4,13 +4,16 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase/singleton'
-import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards } from '@/lib/rapport'
+import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, readAll } from '@/lib/rapport'
+import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer } from 'lucide-react'
 
 type Student = { id: string; first_name: string; last_name: string }
-type CardRow = { id: string; student_id: string; status: 'draft' | 'published' }
+type CardRow = { id: string; student_id: string; status: 'draft' | 'published'; mode?: RapportMode }
+// Mark-mode lines of the drafts, for "x/y afgerond" and the publish check.
+type MarkLine = { rapport_card_id: string; class_id: string; mark: string | null; comment: string | null; done_at: string | null }
 
 type BulkReport = { verb: string; made: number; skipped: string[]; failed: string[] }
 
@@ -32,6 +35,10 @@ export default function RapportenPage() {
   const [bulkReport, setBulkReport]     = useState<BulkReport | null>(null)
   const [err, setErr]             = useState<string | null>(null)
   const [loadErr, setLoadErr]     = useState<unknown>(null)
+  const [mode, setMode]           = useState<RapportMode>('score')          // the school's setting
+  const [modeBusy, setModeBusy]   = useState(false)
+  const [markLines, setMarkLines] = useState<MarkLine[]>([])
+  const [myClasses, setMyClasses] = useState<Set<string> | null>(null)      // teacher: own classes; null = all
 
   const isStaff = profile ? STAFF.includes(profile.role) : false
   const isAdmin = profile ? ['admin', 'super_admin'].includes(profile.role) : false
@@ -54,6 +61,12 @@ export default function RapportenPage() {
 
     if (!yr) { setLoading(false); return }
 
+    if (profile!.role !== 'super_admin') {
+      const { data: tn, error: tnErr } = await supabase.from('tenants').select('rapport_mode').eq('id', tid).maybeSingle()
+      if (tnErr) { console.error(tnErr); setLoadErr(tnErr); setLoading(false); return }
+      setMode((tn?.rapport_mode as RapportMode) ?? 'score')
+    }
+
     if (!isStaff) {
       // Student: their own cards (RLS returns only published)
       const { data: mine, error: mineErr } = await supabase.from('rapport_cards')
@@ -66,6 +79,7 @@ export default function RapportenPage() {
 
     // Staff: the students they may see + existing cards for this semester
     let studentList: Student[] = []
+    let mineOnly: Set<string> | null = null
     if (isAdmin || profile!.role === 'leerlingenbegeleiding') {
       const { data, error } = await supabase.from('profiles')
         .select('id, first_name, last_name')
@@ -82,6 +96,7 @@ export default function RapportenPage() {
         : { data: [] as any[], error: null }
       if (clsErr) { console.error(clsErr); setLoadErr(clsErr); setLoading(false); return }
       const yearClassIds = cls?.map((c: any) => c.id) ?? []
+      mineOnly = new Set(yearClassIds)
       const { data: cs, error: csErr } = yearClassIds.length
         ? await supabase.from('class_students').select('student_id').in('class_id', yearClassIds)
         : { data: [] as any[], error: null }
@@ -94,14 +109,47 @@ export default function RapportenPage() {
       studentList = profs ?? []
     }
     setStudents(studentList)
+    setMyClasses(mineOnly)
 
     const { data: cardRows, error: cardErr } = await supabase.from('rapport_cards')
-      .select('id, student_id, status').eq('tenant_id', tid).eq('school_year_id', yr.id).eq('semester', semester)
+      .select('id, student_id, status, mode').eq('tenant_id', tid).eq('school_year_id', yr.id).eq('semester', semester)
     if (cardErr) { console.error(cardErr); setLoadErr(cardErr); setLoading(false); return }
     const map: Record<string, CardRow> = {}
     ;(cardRows ?? []).forEach((c: any) => { map[c.student_id] = c })
     setCards(map)
+
+    // Progress of the mark-mode drafts. Never blocks the page.
+    const markDrafts = (cardRows ?? []).filter((c: any) => c.status === 'draft' && c.mode === 'mark').map((c: any) => c.id as string)
+    setMarkLines([])
+    if (markDrafts.length) {
+      try {
+        setMarkLines(await readAll<MarkLine>(markDrafts, (ids, from, to) => supabase.from('rapport_lines')
+          .select('rapport_card_id, class_id, mark, comment, done_at').in('rapport_card_id', ids).order('id').range(from, to)))
+      } catch (e) { console.error(e) }
+    }
     setLoading(false)
+  }
+
+  // The admin's switch. Drafts follow it; published rapports keep what they had.
+  async function changeMode(next: RapportMode) {
+    if (next === mode) return
+    const publishedCount = Object.values(cards).filter(c => c.status === 'published').length
+    if (!confirm(next === 'mark'
+      ? 'Op het rapport voortaan een beoordeling zetten (Uitstekend, Goed, Voldoende, Onvoldoende) in plaats van een score?\n\nConcepten gaan mee over; leerkrachten kiezen per vak een beoordeling. ' +
+        'Bij Voldoende en Onvoldoende is commentaar verplicht.' + (publishedCount ? ' Gepubliceerde rapporten blijven zoals ze zijn.' : '')
+      : 'Op het rapport voortaan weer de score uit de puntenlijst zetten?\n\nConcepten gaan mee over. Al gekozen beoordelingen blijven bewaard, maar staan niet op het rapport.' +
+        (publishedCount ? ' Gepubliceerde rapporten blijven zoals ze zijn.' : ''))) return
+    setModeBusy(true); setErr(null)
+    const { error } = await getSupabase().rpc('set_rapport_mode', { p_mode: next })
+    setModeBusy(false)
+    if (error) { console.error(error); setErr(`Instelling wijzigen mislukt: ${error.message}`); return }
+    await loadData()
+  }
+
+  // "2/3 afgerond" for a mark-mode draft; a teacher counts only their own subjects.
+  function progress(cardId: string): { done: number; total: number } | null {
+    const mine = markLines.filter(l => l.rapport_card_id === cardId && (!myClasses || myClasses.has(l.class_id)))
+    return mine.length ? { done: mine.filter(l => l.done_at).length, total: mine.length } : null
   }
 
   // ── Generation (admin) — builds a draft card + one line per subject, scores
@@ -149,7 +197,9 @@ export default function RapportenPage() {
   }
 
   async function handleBulk() {
-    if (!confirm('Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
+    if (!confirm(mode === 'mark'
+      ? 'Rapporten aanmaken voor alle leerlingen zonder rapport? Daarna kiest elke leerkracht per vak een beoordeling.'
+      : 'Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
     // A pupil without classes this year is expected (skipped); anything else is
     // an error the admin has to see. These used to be swallowed without a trace.
     await runBulk('aangemaakt', students.filter(s => !cards[s.id]), s => generateForStudent(s.id))
@@ -174,6 +224,7 @@ export default function RapportenPage() {
   }
 
   async function handlePublishAll() {
+    if (drafts.some(s => cards[s.id].mode === 'mark')) return handlePublishAllMarks()
     // Say how many still have an empty score: publishing is when families see it.
     const { data: empty, error: emptyErr } = await getSupabase().from('rapport_lines')
       .select('rapport_card_id').in('rapport_card_id', drafts.map(s => cards[s.id].id)).is('result', null)
@@ -202,6 +253,33 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
       }).eq('id', cards[s.id].id).eq('status', 'draft').select('id')
       if (error) throw new Error(error.message)
       // RLS refuses with zero rows, not an error.
+      if (!data?.length) throw new Error('niet toegestaan')
+    })
+  }
+
+  // Mark mode: a rapport with a subject without a mark, or Voldoende/Onvoldoende
+  // without a comment, is not published (the database refuses it too); the rest is.
+  async function handlePublishAllMarks() {
+    const notReady = new Set(markLines.filter(l => lineProblem(l)).map(l => l.rapport_card_id))
+    const notDone = new Set(markLines.filter(l => !l.done_at).map(l => l.rapport_card_id))
+    const ready = drafts.filter(s => !notReady.has(cards[s.id].id))
+    const waiting = drafts.length - ready.length
+    const open = ready.filter(s => notDone.has(cards[s.id].id)).length
+    if (!ready.length) {
+      setErr(`Geen enkel concept is klaar om te publiceren: elk heeft nog een vak zonder beoordeling of zonder verplicht commentaar.`)
+      return
+    }
+    if (!confirm(
+      `${ready.length} ${ready.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
+      (waiting ? `\n\n${waiting} ${waiting === 1 ? 'rapport is' : 'rapporten zijn'} nog niet klaar (vak zonder beoordeling of zonder verplicht commentaar) en ${waiting === 1 ? 'blijft' : 'blijven'} concept.` : '') +
+      (open ? `\n\nLet op: bij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '')
+    )) return
+    await runBulk('gepubliceerd', drafts, async s => {
+      if (notReady.has(cards[s.id].id)) throw new SkipError('nog niet klaar')
+      const { data, error } = await getSupabase().from('rapport_cards').update({
+        status: 'published', published_by: profile!.id, published_at: new Date().toISOString(),
+      }).eq('id', cards[s.id].id).eq('status', 'draft').select('id')
+      if (error) throw new Error(isNotReadyError(error.message) ? 'nog niet klaar (vak zonder beoordeling of commentaar)' : error.message)
       if (!data?.length) throw new Error('niet toegestaan')
     })
   }
@@ -282,6 +360,27 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
           ) : (
             /* ── Staff view: student list + generate/open ── */
             <>
+              {profile!.role === 'admin' && (
+                <div className="card px-4 py-3 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <span className="text-sm font-medium text-gray-800">Op het rapport</span>
+                  <div role="radiogroup" aria-label="Wat staat er op het rapport" className="inline-flex rounded-lg border border-border overflow-hidden">
+                    {([['score', 'Scores (%)'], ['mark', 'Beoordelingen']] as const).map(([k, label]) => (
+                      <button key={k} type="button" role="radio" aria-checked={mode === k}
+                        disabled={modeBusy || bulkRunning} onClick={() => changeMode(k)}
+                        className={`text-sm px-3 py-1.5 ${mode === k ? 'bg-primary-600 text-white font-medium' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {modeBusy && <Loader2 size={14} className="animate-spin text-gray-400" />}
+                  <span className="text-xs text-gray-500 basis-full">
+                    {mode === 'mark'
+                      ? 'Uitstekend, Goed, Voldoende of Onvoldoende per vak. Bij Voldoende en Onvoldoende is commentaar verplicht. Geldt voor concepten en nieuwe rapporten.'
+                      : 'Het percentage uit de puntenlijst per vak. Geldt voor concepten en nieuwe rapporten.'}
+                  </span>
+                </div>
+              )}
+
               {isAdmin && (
                 <div className="flex flex-wrap items-center gap-2 mb-4">
                   {bulkProgress && (
@@ -355,6 +454,10 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                         <div className="flex items-center gap-3">
                           {card ? (
                             <>
+                              {(() => {
+                                const p = card.status === 'draft' ? progress(card.id) : null
+                                return p ? <span className={`text-xs ${p.done === p.total ? 'text-green-700' : 'text-gray-500'}`}>{p.done}/{p.total} afgerond</span> : null
+                              })()}
                               {statusBadge(card.status)}
                               <Link href={`/rapporten/${card.id}`} className="btn-secondary text-xs">Openen</Link>
                             </>

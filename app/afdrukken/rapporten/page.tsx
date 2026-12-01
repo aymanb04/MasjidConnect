@@ -13,13 +13,15 @@ import { useRouter } from 'next/navigation'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import RapportDocument from '@/components/features/rapport/RapportDocument'
+import type { RapportMode } from '@/lib/rapport-marks'
 import { Printer, Loader2 } from 'lucide-react'
 
 type Card = {
   id: string; student_id: string; school_year_id: string; tenant_id: string
   semester: 1 | 2; status: 'draft' | 'published'; level_snapshot: string | null
+  mode: RapportMode
 }
-type Line = { rapport_card_id: string; subject_snapshot: string | null; result: number | null; comment: string | null }
+type Line = { rapport_card_id: string; subject_snapshot: string | null; result: number | null; comment: string | null; mark: string | null }
 
 const STAFF = ['admin', 'super_admin', 'teacher', 'leerlingenbegeleiding']
 
@@ -71,7 +73,7 @@ export default function RapportenAfdrukkenPage() {
     const semester = Number(params.get('semester'))
 
     let list: Card[] = []
-    const cols = 'id, student_id, school_year_id, tenant_id, semester, status, level_snapshot'
+    const cols = 'id, student_id, school_year_id, tenant_id, semester, status, level_snapshot, mode'
     if (ids.length) {
       // RLS: a pupil gets their own card only once it is published.
       list = await inChunks<Card>(ids, c => supabase.from('rapport_cards').select(cols).in('id', c))
@@ -90,7 +92,7 @@ export default function RapportenAfdrukkenPage() {
     const cardIds = list.map(c => c.id)
     const [ln, ppl] = await Promise.all([
       inChunks<Line>(cardIds, c => supabase.from('rapport_lines')
-        .select('rapport_card_id, subject_snapshot, result, comment').in('rapport_card_id', c)),
+        .select('rapport_card_id, subject_snapshot, result, comment, mark').in('rapport_card_id', c)),
       inChunks<any>(Array.from(new Set(list.map(c => c.student_id))), c => supabase.from('profiles')
         .select('id, first_name, last_name').in('id', c)),
     ])
@@ -192,10 +194,11 @@ export default function RapportenAfdrukkenPage() {
             level={c.level_snapshot ?? ''}
             schoolYearName={years[c.school_year_id] ?? ''}
             semester={c.semester}
+            mode={c.mode}
             lines={lines
               .filter(l => l.rapport_card_id === c.id)
               .sort((a, b) => (a.subject_snapshot ?? '').localeCompare(b.subject_snapshot ?? '', 'nl'))
-              .map(l => ({ subjectNl: l.subject_snapshot ?? '', result: l.result, comment: l.comment ?? '' }))}
+              .map(l => ({ subjectNl: l.subject_snapshot ?? '', result: l.result, comment: l.comment ?? '', mark: l.mark }))}
           />
         )
       })}

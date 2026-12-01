@@ -151,6 +151,8 @@ CREATE TABLE public.tenants (
   logo_url              text,
   logo_icon_url         text,               -- square icon for small slots (mig 22)
   website_url           text,
+  rapport_mode          text             NOT NULL DEFAULT 'score'  -- 'score' | 'mark' (mig 53)
+    CONSTRAINT tenants_rapport_mode_check CHECK (rapport_mode IN ('score', 'mark')),
   is_active             boolean          DEFAULT true,
   subscription_status   character varying DEFAULT 'trial'
     CHECK (subscription_status IN ('trial', 'active', 'inactive', 'cancelled')),

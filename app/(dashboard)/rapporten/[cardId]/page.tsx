@@ -8,16 +8,19 @@ import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import RapportDocument from '@/components/features/rapport/RapportDocument'
 import { ScrollX } from '@/components/ui/ScrollX'
-import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw, CircleCheck } from 'lucide-react'
 import { recalculateCard, findMissingParts, type MissingParts } from '@/lib/rapport'
+import { MARKS, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 
 type Line = {
   id: string; class_id: string; subject_snapshot: string | null
   result: number | null; comment: string | null
+  mark: string | null; done_at: string | null
 }
 type Card = {
   id: string; tenant_id: string; student_id: string; school_year_id: string
   semester: 1 | 2; status: 'draft' | 'published'; level_snapshot: string | null
+  mode: RapportMode
 }
 
 export default function RapportCardPage() {
@@ -55,14 +58,14 @@ export default function RapportCardPage() {
     const supabase = getSupabase()
 
     const { data: c, error: cErr } = await supabase.from('rapport_cards')
-      .select('id, tenant_id, student_id, school_year_id, semester, status, level_snapshot')
+      .select('id, tenant_id, student_id, school_year_id, semester, status, level_snapshot, mode')
       .eq('id', cardId).maybeSingle()
     if (cErr) { console.error(cErr); setLoadErr(cErr); setLoading(false); return }
     if (!c) { setNotFound(true); setLoading(false); return }
     setCard(c as Card)
 
     const [{ data: ln, error: lnErr }, { data: st, error: stErr }, { data: tn, error: tnErr }, { data: yr, error: yrErr }] = await Promise.all([
-      supabase.from('rapport_lines').select('id, class_id, subject_snapshot, result, comment')
+      supabase.from('rapport_lines').select('id, class_id, subject_snapshot, result, comment, mark, done_at')
         .eq('rapport_card_id', c.id).order('subject_snapshot'),
       supabase.from('profiles').select('first_name, last_name').eq('id', c.student_id).maybeSingle(),
       supabase.from('tenants').select('name, address, city, email, logo_url').eq('id', c.tenant_id).maybeSingle(),
@@ -110,6 +113,36 @@ export default function RapportCardPage() {
   const canEditLine = (l: Line) =>
     (isAdmin || editable.has(l.class_id)) && card?.status === 'draft'
 
+  const markMode = card?.mode === 'mark'
+
+  // Changing a closed subject reopens it: it has to be closed again, so the
+  // comment rule is checked again (the database refuses the old state anyway).
+  function editMarkLine(id: string, patch: Partial<Line>) {
+    updateLine(id, { ...patch, done_at: null })
+  }
+
+  // "Afronden": save this subject and close it. The database checks the comment
+  // rule too (migration 53) and records who closed it.
+  async function setDone(l: Line, done: boolean) {
+    setSaveMsg(null)
+    if (done) {
+      const why = lineProblem(l)
+      if (why) { setSaveMsg({ kind: 'err', text: `${l.subject_snapshot}: ${why}.` }); return }
+    }
+    setSaving(true)
+    const { data, error } = await getSupabase().from('rapport_lines')
+      .update({ mark: l.mark, comment: l.comment ?? '', updated_by: profile!.id, done_at: done ? new Date().toISOString() : null })
+      .eq('id', l.id).select('done_at').maybeSingle()
+    setSaving(false)
+    if (error || !data) {
+      if (error) console.error(error)
+      setSaveMsg({ kind: 'err', text: done ? `${l.subject_snapshot} afronden mislukt. Probeer het opnieuw.` : 'Heropenen mislukt.' })
+      return
+    }
+    updateLine(l.id, { done_at: data.done_at })
+    setSaveMsg({ kind: 'ok', text: done ? `${l.subject_snapshot} is afgerond.` : `${l.subject_snapshot} is weer open.` })
+  }
+
   // Every .update() here used to have its result discarded, and there was no
   // success message either — the spinner simply stopped. A teacher filling in a
   // whole report card had no way to tell whether any of it had been written.
@@ -121,9 +154,13 @@ export default function RapportCardPage() {
     const mine = lines.filter(canEditLine)
     const failed: string[] = []
     for (const l of mine) {
-      const { error } = await supabase.from('rapport_lines')
-        .update({ result: l.result, comment: l.comment ?? '', updated_by: profile!.id })
-        .eq('id', l.id)
+      // Mark mode: the score is the gradebook's hint and stays as worked out.
+      // A closed line that was edited was reopened on screen (done_at null);
+      // sending done_at only to clear it keeps a closed line's own timestamp.
+      const patch = markMode
+        ? { mark: l.mark, comment: l.comment ?? '', updated_by: profile!.id, ...(l.done_at ? {} : { done_at: null }) }
+        : { result: l.result, comment: l.comment ?? '', updated_by: profile!.id }
+      const { error } = await supabase.from('rapport_lines').update(patch).eq('id', l.id)
       if (error) {
         console.error(error)
         failed.push(l.id)
@@ -140,7 +177,9 @@ export default function RapportCardPage() {
   // The card's scores are a snapshot from the day it was made.
   async function recalc() {
     if (!card) return
-    if (!confirm('Scores opnieuw berekenen uit de puntenlijst? Commentaar blijft staan; een score die met de hand is aangepast, wordt overschreven. Niet-opgeslagen wijzigingen gaan verloren.')) return
+    if (!confirm(markMode
+      ? 'Puntenlijst-percentages opnieuw berekenen? Beoordelingen en commentaar blijven staan. Niet-opgeslagen wijzigingen gaan verloren.'
+      : 'Scores opnieuw berekenen uit de puntenlijst? Commentaar blijft staan; een score die met de hand is aangepast, wordt overschreven. Niet-opgeslagen wijzigingen gaan verloren.')) return
     setSaving(true); setSaveMsg(null)
     try {
       const r = await recalculateCard(card)
@@ -157,7 +196,18 @@ export default function RapportCardPage() {
     if (!card) return
     const next = card.status === 'draft' ? 'published' : 'draft'
     // Publishing is when the family sees it: say what is still empty or incomplete.
-    if (next === 'published') {
+    if (next === 'published' && markMode) {
+      // Hard rule (also in the database): every subject a mark, and a comment
+      // with Voldoende/Onvoldoende.
+      const problems = lines.map(l => ({ l, why: lineProblem(l) })).filter(p => p.why)
+      if (problems.length) {
+        setSaveMsg({ kind: 'err', text: `Nog niet klaar om te publiceren: ${problems.map(p => `${p.l.subject_snapshot} (${p.why})`).join('; ')}.` })
+        return
+      }
+      const open = lines.filter(l => !l.done_at).length
+      if (!confirm(`Dit rapport publiceren? De leerling en de ouders zien het dan meteen.` +
+        (open ? `\n\nLet op: ${open} ${open === 1 ? 'vak is' : 'vakken zijn'} nog niet afgerond door de leerkracht.` : ''))) return
+    } else if (next === 'published') {
       const empty = lines.filter(l => l.result === null).length
       const partial = lines.filter(l => l.result !== null && missing.get(l.class_id)?.missing.length).length
       const notes = [
@@ -182,7 +232,9 @@ export default function RapportCardPage() {
       console.error(error)
       setSaveMsg({
         kind: 'err',
-        text: next === 'published'
+        text: next === 'published' && isNotReadyError(error.message)
+          ? 'Publiceren kan nog niet: een vak heeft geen beoordeling of mist verplicht commentaar. Sla je wijzigingen eerst op.'
+          : next === 'published'
           ? 'Publiceren mislukt. Het rapport is NIET zichtbaar voor de leerling.'
           : 'Terugzetten naar concept mislukt.',
       })
@@ -222,7 +274,7 @@ export default function RapportCardPage() {
   const studentName = student ? `${student.first_name} ${student.last_name}` : ''
   const schoolLines = tenant ? [tenant.address, tenant.city, tenant.email].filter(Boolean) : []
   const docLines = lines.map(l => ({
-    subjectNl: l.subject_snapshot ?? '', result: l.result ?? null, comment: l.comment ?? '',
+    subjectNl: l.subject_snapshot ?? '', result: l.result ?? null, comment: l.comment ?? '', mark: l.mark,
   }))
   const showEditor = !isOwner && (isAdmin || editable.size > 0)
 
@@ -257,13 +309,13 @@ export default function RapportCardPage() {
       {showEditor && (
         <div className="card mb-6 no-print">
           <div className="px-4 py-3 border-b border-border bg-gray-50/60 flex items-center justify-between">
-            <h2 className="font-semibold text-sm text-gray-800">Scores &amp; commentaar per vak</h2>
+            <h2 className="font-semibold text-sm text-gray-800">{markMode ? 'Beoordeling & commentaar per vak' : <>Scores &amp; commentaar per vak</>}</h2>
             {card.status === 'draft'
               ? <div className="flex items-center gap-2">
                 {isAdmin && (
                   <button onClick={recalc} disabled={saving} className="btn-secondary text-xs flex items-center gap-1.5"
                     title="Haal de scores opnieuw uit de puntenlijst">
-                    <RefreshCw size={12} /> Scores bijwerken
+                    <RefreshCw size={12} /> {markMode ? 'Puntenlijst bijwerken' : 'Scores bijwerken'}
                   </button>
                 )}
                 <button onClick={saveChanges} disabled={saving} className="btn-primary text-xs flex items-center gap-1.5">
@@ -287,6 +339,11 @@ export default function RapportCardPage() {
           <div className="divide-y divide-border">
             {lines.map(l => {
               const editableLine = canEditLine(l)
+              if (markMode) return (
+                <MarkLineEditor key={l.id} line={l} editable={editableLine} saving={saving}
+                  draft={card.status === 'draft'} missing={missing.get(l.class_id)?.missing ?? []}
+                  onChange={patch => editMarkLine(l.id, patch)} onDone={done => setDone(l, done)} />
+              )
               return (
                 <div key={l.id} className="px-4 py-3 grid grid-cols-1 md:grid-cols-[160px_100px_1fr] gap-3 items-start">
                   <div className="font-medium text-sm text-gray-800 pt-1.5">{l.subject_snapshot}</div>
@@ -331,9 +388,74 @@ export default function RapportCardPage() {
           level={card.level_snapshot ?? ''}
           schoolYearName={yearName}
           semester={card.semester}
+          mode={card.mode}
           lines={docLines}
         />
       </ScrollX>
+    </div>
+  )
+}
+
+// One subject in mark mode: the four marks, the gradebook percentage as a hint
+// (staff only, never printed), the comment, and "Afronden".
+function MarkLineEditor({ line: l, editable, saving, draft, missing, onChange, onDone }: {
+  line: Line; editable: boolean; saving: boolean; draft: boolean; missing: string[]
+  onChange: (patch: Partial<Line>) => void; onDone: (done: boolean) => void
+}) {
+  const required = needsComment(l.mark) && !hasComment(l.comment)
+  const problem = lineProblem(l)
+  return (
+    <div className="px-4 py-3 grid grid-cols-1 md:grid-cols-[160px_1fr] gap-x-3 gap-y-2 items-start">
+      <div className="pt-1.5">
+        <div className="font-medium text-sm text-gray-800">{l.subject_snapshot}</div>
+        {l.result !== null && l.result !== undefined && (
+          <div className="text-[11px] text-gray-400">Puntenlijst: {Math.round(Number(l.result) * 10) / 10}%</div>
+        )}
+        {draft && missing.length > 0 && (
+          <p className="text-[11px] leading-snug text-amber-700">
+            Onvolledig: {missing.join(', ')} {missing.length === 1 ? 'ontbreekt' : 'ontbreken'} nog
+          </p>
+        )}
+      </div>
+      <div className="space-y-2 min-w-0">
+        <div role="radiogroup" aria-label={`Beoordeling ${l.subject_snapshot ?? ''}`} className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {MARKS.map(m => {
+            const on = l.mark === m.key
+            return (
+              <button key={m.key} type="button" role="radio" aria-checked={on} disabled={!editable}
+                onClick={() => onChange({ mark: on ? null : m.key })}
+                className={`text-sm py-2 px-2 rounded-lg border transition-colors disabled:cursor-not-allowed ${
+                  on ? 'bg-primary-600 border-primary-600 text-white font-medium'
+                     : 'bg-white border-border text-gray-700 hover:bg-gray-50 disabled:bg-gray-50 disabled:text-gray-400'}`}>
+                {m.nl}
+              </button>
+            )
+          })}
+        </div>
+        <div>
+          {required && editable && (
+            <p className="text-xs text-red-600 mb-1">Commentaar is verplicht bij {l.mark === 'voldoende' ? 'Voldoende' : 'Onvoldoende'}.</p>
+          )}
+          <textarea rows={2} value={l.comment ?? ''} disabled={!editable}
+            onChange={e => onChange({ comment: e.target.value })}
+            placeholder={editable ? 'Commentaar…' : (l.comment ? '' : 'Geen commentaar')}
+            aria-invalid={required && editable}
+            className={`input text-sm py-1.5 w-full resize-y disabled:bg-gray-50 disabled:text-gray-500 ${required && editable ? 'border-red-300' : ''}`} />
+        </div>
+        {draft && (
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {l.done_at
+              ? <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700"><CircleCheck size={14} /> Afgerond</span>
+              : <span className="text-xs text-gray-400">{problem ? `Nog niet klaar: ${problem}` : 'Klaar om af te ronden'}</span>}
+            {editable && (l.done_at
+              ? <button type="button" onClick={() => onDone(false)} disabled={saving} className="btn-secondary text-xs">Heropenen</button>
+              : <button type="button" onClick={() => onDone(true)} disabled={saving || !!problem}
+                  title={problem ?? undefined} className="btn-primary text-xs flex items-center gap-1.5">
+                  <CircleCheck size={12} /> Afronden
+                </button>)}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

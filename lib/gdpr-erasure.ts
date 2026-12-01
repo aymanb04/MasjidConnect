@@ -348,8 +348,10 @@ export async function eraseUserData(
     .from('rapport_cards').select('id').eq('student_id', userId)
   if (cardsErr) report.errors.push(`rapport_cards read: ${cardsErr.message}`)
   if (cards?.length) {
+    // done_at too: a closed Voldoende/Onvoldoende line without its comment
+    // breaks migration 53's CHECK, and the whole scrub would fail.
     const { error } = await admin
-      .from('rapport_lines').update({ comment: null }).in('rapport_card_id', cards.map(c => c.id))
+      .from('rapport_lines').update({ comment: null, done_at: null }).in('rapport_card_id', cards.map(c => c.id))
     if (error) report.errors.push(`rapport_lines scrub: ${error.message}`)
   }
 

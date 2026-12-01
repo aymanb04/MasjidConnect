@@ -169,7 +169,7 @@ export interface MissingParts { missing: string[]; hasScore: boolean }
 const CHUNK = 200     // ids per .in(): a few hundred still fits a URL, more may not
 const PAGE = 1000     // PostgREST returns at most this many rows per request
 
-async function readAll<T>(
+export async function readAll<T>(
   ids: string[],
   q: (chunk: string[], from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
 ): Promise<T[]> {
