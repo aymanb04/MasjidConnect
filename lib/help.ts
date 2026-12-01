@@ -356,6 +356,26 @@ export const HELP_ARTICLES: HelpArticle[] = [
     keywords: 'rapport genereren publiceren afdrukken pdf bulk alles bijwerken',
   },
   {
+    id: 'rapport-beoordeling', category: 'Rapport', for: ['teacher', 'admin'],
+    title: 'Rapport met beoordelingen in plaats van scores',
+    intro: 'Kiest je school voor beoordelingen, dan staat er per vak Uitstekend, Goed, Voldoende of Onvoldoende op het rapport in plaats van een percentage.',
+    steps: [
+      'Het bestuur zet dit aan: Rapporten → "Op het rapport" → Beoordelingen.',
+      'Leerkracht: open het rapport van een leerling en kies bij je vak een beoordeling.',
+      'Schrijf je commentaar. Bij Voldoende en Onvoldoende is commentaar verplicht.',
+      'Klik op Afronden. Je vak is dan klaar. In de lijst zie je per leerling hoeveel vakken afgerond zijn.',
+      'Bestuur: klik op "Alles publiceren". Rapporten die nog niet klaar zijn, blijven concept.',
+    ],
+    letOp: [
+      'Afronden lukt niet zolang Voldoende of Onvoldoende geen commentaar heeft.',
+      'Een rapport met een vak zonder beoordeling, of met Voldoende of Onvoldoende zonder commentaar, kan niet gepubliceerd worden.',
+      'Pas je een afgerond vak nog aan, dan staat het weer open. Klik dan opnieuw op Afronden.',
+      'Het percentage uit de puntenlijst zie je als hulp onder de naam van het vak. Het staat niet op het rapport.',
+      'Wisselt het bestuur van instelling, dan gaan de concepten mee. Gepubliceerde rapporten blijven zoals ze zijn.',
+    ],
+    keywords: 'rapport beoordeling uitstekend goed voldoende onvoldoende afronden commentaar verplicht',
+  },
+  {
     id: 'rapport-terug', category: 'Rapport', for: ['admin'],
     title: 'Een gepubliceerd rapport nog aanpassen',
     steps: [

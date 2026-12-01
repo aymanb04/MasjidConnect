@@ -1,5 +1,7 @@
 'use client'
 
+import { markLabel, type RapportMode } from '@/lib/rapport-marks'
+
 // Printable rapport (report card). Bilingual Arabic-RTL + Dutch, matching the
 // De Kroon template. Rendering approach: HTML + browser print (Ctrl+P / the print
 // button) — the browser shapes Arabic natively. Layout verified against the
@@ -15,6 +17,7 @@ export interface RapportDocLine {
   subjectNl: string
   result: number | null
   comment: string
+  mark?: string | null         // mark mode only (lib/rapport-marks)
 }
 
 export interface RapportDocProps {
@@ -25,6 +28,7 @@ export interface RapportDocProps {
   level?: string
   schoolYearName: string
   semester: 1 | 2
+  mode?: RapportMode           // what the result cell shows; default 'score'
   lines: RapportDocLine[]
 }
 
@@ -57,7 +61,7 @@ function fmtResult(n: number | null): string {
 }
 
 export default function RapportDocument({
-  schoolName, schoolLines, logoUrl, studentName, level, schoolYearName, semester, lines,
+  schoolName, schoolLines, logoUrl, studentName, level, schoolYearName, semester, mode = 'score', lines,
 }: RapportDocProps) {
   return (
     <>
@@ -93,6 +97,8 @@ export default function RapportDocument({
         .rapport-doc .rp-subject .rp-ar{ color:var(--subject-ink); font-weight:800; font-size:16px; }
         .rapport-doc .rp-subject .rp-nl2{ color:var(--subject-ink); font-weight:700; font-size:13px; }
         .rapport-doc .rp-result{ background:var(--result-bg); width:16%; text-align:center; font-size:20px; font-weight:800; border-radius:6px; }
+        .rapport-doc .rp-result.rp-mark{ font-size:14px; line-height:1.3; }
+        .rapport-doc .rp-result.rp-mark .rp-ar{ font-size:16px; }
         .rapport-doc .rp-comment{ background:var(--comment-bg); text-align:start; unicode-bidi:plaintext; border-radius:6px; font-size:13px; color:#374151; min-height:44px; }
         .rapport-doc .rp-signs{ display:grid; grid-template-columns:repeat(3,1fr); gap:20px; margin-top:56px; text-align:center; font-size:13px; color:var(--muted); }
         .rapport-doc .rp-signs .rp-slot{ border-top:1px solid var(--ink); padding-top:8px; }
@@ -146,7 +152,13 @@ export default function RapportDocument({
                     {ar && <div className="rp-ar">{ar}</div>}
                     <div className="rp-nl2" dir="auto">{ln.subjectNl}</div>
                   </td>
-                  <td className="rp-result">{fmtResult(ln.result)}</td>
+                  {mode === 'mark'
+                    ? <td className="rp-result rp-mark">{(() => {
+                        // The gradebook score is never printed in mark mode.
+                        const m = markLabel(ln.mark)
+                        return m ? <><div className="rp-ar">{m.ar}</div><div>{m.nl}</div></> : null
+                      })()}</td>
+                    : <td className="rp-result">{fmtResult(ln.result)}</td>}
                   <td className="rp-comment">{ln.comment}</td>
                 </tr>
               )

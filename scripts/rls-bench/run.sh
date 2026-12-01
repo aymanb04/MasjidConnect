@@ -94,6 +94,16 @@ echo "SELECT bench.census('without52')" | q >/dev/null || exit 1
 ( echo "SET check_function_bodies = off;"; cat supabase/52_profile_contact_columns.sql ) | q >/dev/null || { echo "FAIL  re-applying 52"; exit 1; }
 changed52=$(echo "SELECT count(*) FROM bench.results a JOIN bench.results b ON a.label='with52' AND b.label='without52' AND (a.who,a.tbl,a.metric)=(b.who,b.tbl,b.metric) WHERE a.value IS DISTINCT FROM b.value" | q)
 echo "── 52 changes $changed52 own-school outcomes (expect 0)"
+echo "── rapport marks (53)"
+marks=$(q < scripts/rls-bench/49_rapport_marks.sql) || { echo "FAIL  49_rapport_marks.sql"; exit 1; }
+echo "$marks"
+# 53 must change nothing else, and its rollback must load: census with and without it.
+echo "SELECT bench.census('with53')" | q >/dev/null || exit 1
+q < supabase/53_rollback.sql >/dev/null || { echo "FAIL  53_rollback.sql"; exit 1; }
+echo "SELECT bench.census('without53')" | q >/dev/null || exit 1
+( echo "SET check_function_bodies = off;"; cat supabase/53_rapport_marks.sql ) | q >/dev/null || { echo "FAIL  re-applying 53"; exit 1; }
+changed53=$(echo "SELECT count(*) FROM bench.results a JOIN bench.results b ON a.label='with53' AND b.label='without53' AND (a.who,a.tbl,a.metric)=(b.who,b.tbl,b.metric) WHERE a.value IS DISTINCT FROM b.value" | q)
+echo "── 53 changes $changed53 own-school outcomes (expect 0)"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -140,6 +150,9 @@ echo "$colcheck" | grep -q "^PASS" || fail=1
 echo "$columns" | grep -q "^FAIL" && { echo "FAIL  contact column checks (above)"; fail=1; }
 echo "$columns" | grep -q "^PASS" || { echo "FAIL  contact column checks printed nothing"; fail=1; }
 [ "$changed52" = "0" ]     || { echo "FAIL  migration 52 changes $changed52 outcomes"; fail=1; }
+echo "$marks" | grep -q "^FAIL" && { echo "FAIL  rapport marks checks (above)"; fail=1; }
+echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed nothing"; fail=1; }
+[ "$changed53" = "0" ]     || { echo "FAIL  migration 53 changes $changed53 outcomes"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
 [ "$walls" = "$tables" ]   || { echo "FAIL  $walls walls for $tables tables"; fail=1; }
