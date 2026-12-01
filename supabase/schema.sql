@@ -153,6 +153,8 @@ CREATE TABLE public.tenants (
   website_url           text,
   rapport_mode          text             NOT NULL DEFAULT 'score'  -- 'score' | 'mark' (mig 53)
     CONSTRAINT tenants_rapport_mode_check CHECK (rapport_mode IN ('score', 'mark')),
+  logo_bg               text             NOT NULL DEFAULT 'light'  -- 'light' | 'dark' (mig 54)
+    CONSTRAINT tenants_logo_bg_check CHECK (logo_bg IN ('light', 'dark')),
   is_active             boolean          DEFAULT true,
   subscription_status   character varying DEFAULT 'trial'
     CHECK (subscription_status IN ('trial', 'active', 'inactive', 'cancelled')),

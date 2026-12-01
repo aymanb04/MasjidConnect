@@ -351,7 +351,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Een rapport dat te vroeg gemaakt werd, heeft lege of oude scores. "Scores bijwerken" lost dat op voor alle concepten.',
       '"Scores bijwerken" overschrijft scores die iemand met de hand aanpaste. Commentaar blijft staan. Gepubliceerde rapporten veranderen niet.',
       'Na publiceren zien leerlingen en ouders het rapport meteen.',
-      'De groepsnaam staat op het rapport als "Niveau". Schoolnaam, adres en logo stelt MasjidConnect in.',
+      'De groepsnaam staat op het rapport als "Niveau". Schoolnaam en adres stelt MasjidConnect in; het logo kies je zelf in Beheer.',
     ],
     keywords: 'rapport genereren publiceren afdrukken pdf bulk alles bijwerken',
   },
@@ -560,6 +560,24 @@ export const HELP_ARTICLES: HelpArticle[] = [
   },
 
   // ── De school inrichten (bestuur) ───────────────────────────────────────
+  {
+    id: 'school-logo', category: 'De school inrichten', for: ['admin'],
+    title: 'Het logo van je school instellen',
+    intro: 'Het logo staat in de zijbalk, bovenaan op de telefoon en op de rapporten.',
+    steps: [
+      'Ga naar Beheer en scrol naar "Logo van de school".',
+      'Klik op "Logo kiezen" en kies het bestand (PNG, JPG, SVG of WebP).',
+      'Kijk naar de voorbeelden: zo staat het logo in de zijbalk, op de telefoon en op het rapport.',
+      'Is het logo wit of heel licht? Kies dan Donker als achtergrond.',
+      'Klik op Opslaan.',
+    ],
+    letOp: [
+      'Witruimte rond het logo wordt automatisch weggeknipt.',
+      'Neem het grootste bestand dat je hebt, of een SVG. Een klein logo van een website wordt wazig op een afgedrukt rapport.',
+      'Een rapport dat al afgedrukt is, verandert niet mee. Druk het opnieuw af als je het nieuwe logo erop wil.',
+    ],
+    keywords: 'logo afbeelding school beheer rapport zijbalk achtergrond',
+  },
   {
     id: 'rooster', category: 'De school inrichten', for: ['admin'],
     title: 'Het lesrooster invullen',

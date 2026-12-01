@@ -16,6 +16,7 @@ export interface Tenant {
   email?: string
   logo_url?: string
   logo_icon_url?: string
+  logo_bg?: 'light' | 'dark'   // mig 54: what the logo sits on
   website_url?: string
   is_active: boolean
   subscription_status: SubscriptionStatus

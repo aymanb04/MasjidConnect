@@ -24,6 +24,7 @@ export interface RapportDocProps {
   schoolName: string
   schoolLines: string[]        // address / city / email lines under the name
   logoUrl?: string | null
+  logoBg?: string | null       // 'dark': a light logo on a dark plate (mig 54)
   studentName: string
   level?: string
   schoolYearName: string
@@ -61,7 +62,7 @@ function fmtResult(n: number | null): string {
 }
 
 export default function RapportDocument({
-  schoolName, schoolLines, logoUrl, studentName, level, schoolYearName, semester, mode = 'score', lines,
+  schoolName, schoolLines, logoUrl, logoBg, studentName, level, schoolYearName, semester, mode = 'score', lines,
 }: RapportDocProps) {
   return (
     <>
@@ -82,7 +83,8 @@ export default function RapportDocument({
         .rapport-doc .rp-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
         .rapport-doc .rp-brand{ display:flex; align-items:center; gap:8px; }
         .rapport-doc .rp-logo-txt{ font-weight:800; font-size:24px; letter-spacing:.5px; color:var(--brand); font-family:"Segoe UI",sans-serif; }
-        .rapport-doc .rp-logo-img{ height:40px; width:auto; }
+        .rapport-doc .rp-logo-img{ display:block; width:auto; height:auto; max-height:56px; max-width:70mm; }
+        .rapport-doc .rp-logo-dark{ background:#1f2937; padding:6px 10px; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
         .rapport-doc .rp-school{ text-align:left; font-size:13px; line-height:1.7; }
         .rapport-doc .rp-school .rp-name{ font-size:15px; font-weight:700; }
         .rapport-doc hr.rp-rule{ border:0; border-top:2px solid var(--ink); margin:10px 0 0; }
@@ -110,7 +112,7 @@ export default function RapportDocument({
           <div className="rp-brand">
             {logoUrl
               // eslint-disable-next-line @next/next/no-img-element -- tenant logos live on arbitrary hosts; next/image would need every host whitelisted
-              ? <img src={logoUrl} alt="" className="rp-logo-img" />
+              ? <span className={logoBg === 'dark' ? 'rp-logo-dark' : undefined}><img src={logoUrl} alt="" className="rp-logo-img" /></span>
               : <span className="rp-logo-txt" dir="auto">{schoolName}</span>}
           </div>
           <div className="rp-school">

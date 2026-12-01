@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { MeemMark } from '@/components/ui/MeemMark'
+import { SchoolLogo } from '@/components/ui/SchoolLogo'
 import { supabase } from '@/lib/supabase/singleton'
 import { cn, getInitials } from '@/lib/utils'
 import type { Profile, Tenant } from '@/lib/types'
@@ -56,24 +56,13 @@ export default function Sidebar({ profile, tenant, onClose }: Props) {
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       <div className="px-5 py-5 border-b border-border">
+        {/* With a logo: the whole logo on its own row, the name under it. A wide
+            logo squeezed into the old 32px square was a few pixels tall. */}
+        {tenant?.logo_url && (
+          <SchoolLogo tenant={tenant} variant="full" maxWidth={196} maxHeight={44} className="mb-2.5" />
+        )}
         <div className="flex items-center gap-2.5">
-          <div
-            className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden ${(tenant?.logo_icon_url || tenant?.logo_url) ? 'bg-white border border-border' : ''}`}
-            style={(tenant?.logo_icon_url || tenant?.logo_url) ? undefined : { backgroundColor: '#1B6B4A' }}
-          >
-            {/* Prefer the square icon in this small slot; fall back to containing
-                the full (often wide) logo, then the glyph. object-contain so a
-                wide logo fits whole instead of being cropped. */}
-            {/* eslint-disable @next/next/no-img-element -- tenant logos live on arbitrary hosts; next/image would need every host whitelisted */}
-            {tenant?.logo_icon_url ? (
-              <img src={tenant.logo_icon_url} alt="" className="w-full h-full object-contain p-0.5" />
-            ) : tenant?.logo_url ? (
-              <img src={tenant.logo_url} alt="" className="w-full h-full object-contain p-0.5" />
-            ) : (
-              <MeemMark className="text-white" />
-            )}
-            {/* eslint-enable @next/next/no-img-element */}
-          </div>
+          {!tenant?.logo_url && <SchoolLogo tenant={tenant} variant="icon" size={32} />}
           <div className="min-w-0 flex-1">
             <div className="font-semibold text-gray-900 text-sm leading-tight truncate">
               {tenant?.name ?? 'MasjidConnect'}
