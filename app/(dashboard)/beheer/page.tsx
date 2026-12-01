@@ -21,6 +21,9 @@ import { ExportUserButton } from '@/components/features/admin/ExportUserButton'
 import { PROFILE_COLUMNS, withContacts } from '@/lib/profile-contacts'
 import LogoUploader from '@/components/features/admin/LogoUploader'
 
+type BeheerTab = 'gebruikers' | 'klassen' | 'uitnodigingen' | 'school'
+const TAB_IDS: BeheerTab[] = ['gebruikers', 'klassen', 'uitnodigingen', 'school']
+
 export default function BeheerPage() {
   const { profile, loading: profileLoading } = useProfile()
   const router = useRouter()
@@ -41,7 +44,20 @@ export default function BeheerPage() {
   const [expandedClass, setExpandedClass]     = useState<string | null>(null)
   const [classStudents, setClassStudents]     = useState<Record<string, any[]>>({})
   const [studentsLoading, setStudentsLoading] = useState<Record<string, boolean>>({})
+  const [tab, setTab] = useState<BeheerTab>('gebruikers')
   const [school, setSchool] = useState<{ name: string; logo_url: string | null; logo_icon_url: string | null; logo_bg: string | null } | null>(null)
+
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab') as BeheerTab | null
+    if (t && TAB_IDS.includes(t)) setTab(t)
+  }, [])
+
+  function pickTab(t: BeheerTab) {
+    setTab(t)
+    const url = new URL(window.location.href)
+    if (t === 'gebruikers') url.searchParams.delete('tab'); else url.searchParams.set('tab', t)
+    window.history.replaceState(null, '', url.toString())
+  }
 
   useEffect(() => {
     if (!profile) return
@@ -156,6 +172,16 @@ export default function BeheerPage() {
     return `${u.first_name} ${u.last_name}`.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q)
   })
 
+  const tabs: { id: BeheerTab; label: string; count?: number }[] = [
+    { id: 'gebruikers', label: 'Gebruikers', count: users.length },
+    { id: 'klassen', label: 'Klassen', count: classes.length },
+    { id: 'uitnodigingen', label: 'Uitnodigingen', count: invitations.length },
+    // The logo is the school admin's; super_admin sets it in Superadmin.
+    ...(profile.role === 'admin' ? [{ id: 'school' as const, label: 'School' }] : []),
+  ]  // ?tab=school from a non-admin link: fall back to the user list.
+  const activeTab: BeheerTab = tabs.some(t => t.id === tab) ? tab : 'gebruikers'
+
+
   return (
     <div className="animate-slide-up">
       <div className="page-header flex flex-wrap items-start justify-between gap-3">
@@ -169,7 +195,9 @@ export default function BeheerPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+      {/* Not on a phone: the four tiles filled the first screen and pushed the
+          tabs out of sight; the tabs carry the same counts. */}
+      <div className="hidden sm:grid grid-cols-4 gap-4 mb-8">
         {[
           { label: 'Klassen',            value: classes.length,     icon: GraduationCap, color: 'bg-primary-50 text-primary-600' },
           { label: 'Leerkrachten',       value: teachers.length,    icon: Shield,        color: 'bg-blue-50 text-blue-600' },
@@ -186,9 +214,27 @@ export default function BeheerPage() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* One section at a time: the user list alone was so long that the
+          invitations and the logo were a long scroll away (2026-12-01). The tab
+          is kept in the address (?tab=school) so a link or refresh lands on it. */}
+      <nav aria-label="Onderdelen van Beheer" className="flex gap-1 border-b border-border mb-6 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {tabs.map(t => (
+          <button key={t.id} type="button" onClick={() => pickTab(t.id)} aria-current={activeTab === t.id ? 'page' : undefined}
+            className={`flex-shrink-0 whitespace-nowrap text-sm px-3.5 py-2.5 -mb-px border-b-2 transition-colors ${activeTab === t.id
+              ? 'border-primary-600 text-primary-700 font-semibold'
+              : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+            {t.label}
+            {t.count !== undefined && (
+              <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">{t.count}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+
+      <div className="space-y-6">
 
         {/* Klassen */}
+        {activeTab === 'klassen' && (
         <div className="card p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -276,8 +322,10 @@ export default function BeheerPage() {
             )}
           </div>
         </div>
+        )}
 
         {/* Gebruikers */}
+        {activeTab === 'gebruikers' && (
         <div className="card p-6">
           {/* Header: title + create actions only */}
           <div className="flex items-center justify-between mb-4">
@@ -416,6 +464,7 @@ export default function BeheerPage() {
             )}
           </div>
         </div>
+        )}
 
         {/* Move student modal */}
         {moveStudent && (
@@ -438,8 +487,8 @@ export default function BeheerPage() {
         )}
 
         {/* Logo van de school (the admin's own school; super_admin sets it in Superadmin) */}
-        {profile.role === 'admin' && school && (
-          <div className="card p-6 lg:col-span-2">
+        {activeTab === 'school' && profile.role === 'admin' && school && (
+          <div className="card p-6">
             <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-1">
               <ImageIcon size={17} className="text-primary-600"/> Logo van de school
             </h2>
@@ -450,11 +499,14 @@ export default function BeheerPage() {
         )}
 
         {/* Openstaande uitnodigingen */}
-        {invitations.length > 0 && (
-          <div className="card p-6 lg:col-span-2">
+        {activeTab === 'uitnodigingen' && (
+          <div className="card p-6">
             <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
               <Mail size={17} className="text-purple-600"/> Openstaande uitnodigingen
             </h2>
+            {!invitations.length && (
+              <p className="text-sm text-gray-500 text-center py-4">Geen openstaande uitnodigingen.</p>
+            )}
             <div className="space-y-2">
               {invitations.map((inv: any) => {
                 const rb = getRoleBadge(inv.role)

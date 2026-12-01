@@ -465,7 +465,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     title: 'Een klas en een groep aanmaken',
     intro: 'Een klas is één vak voor één groep. "Arabisch – Groep 2" en "Koran – Groep 2" zijn twee klassen.',
     steps: [
-      'Ga naar Beheer en klik op Klas aanmaken.',
+      'Ga naar Beheer → tabblad Klassen en klik op Klas aanmaken.',
       'Kies het Schooljaar en de Groep. Bestaat de groep nog niet, kies dan "+ Nieuwe groep aanmaken…" en typ de naam.',
       'Vul het Vak in, eventueel een Beschrijving, en kies een Kleur. Klik op Klas aanmaken.',
     ],
@@ -479,7 +479,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     id: 'gebruiker-toevoegen', category: 'Klassen en gebruikers', for: ['admin'],
     title: 'Een leerling of leerkracht toevoegen',
     steps: [
-      'Ga naar Beheer en klik op Gebruiker toevoegen.',
+      'Ga naar Beheer → tabblad Gebruikers en klik op Gebruiker toevoegen.',
       'Vul Voornaam, Achternaam en E-mailadres in en kies de Rol.',
       'Kies de Groep: een leerling komt dan in alle vakken van die groep, een leerkracht krijgt alle vakken van die groep. Of kies "Of specifieke klas".',
       'Klik op Uitnodiging sturen. De persoon krijgt een mail om een wachtwoord te kiezen.',
@@ -499,7 +499,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Of via de persoon: Beheer → bij de leerkracht het potloodje ("Gegevens, rol en klassen bewerken") → vink onder Klassen de klassen aan → Opslaan.',
     ],
     letOp: [
-      'Op Beheer staat bij elke klas het aantal leerlingen en de naam van de leerkracht. Staat er geen naam, dan is er niemand gekoppeld.',
+      'Op Beheer, tabblad Klassen, staat bij elke klas het aantal leerlingen en de naam van de leerkracht. Staat er geen naam, dan is er niemand gekoppeld.',
     ],
     keywords: 'leerkracht toewijzen klas koppelen vervangen',
   },
@@ -565,7 +565,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     title: 'Het logo van je school instellen',
     intro: 'Het logo staat in de zijbalk, bovenaan op de telefoon en op de rapporten.',
     steps: [
-      'Ga naar Beheer en scrol naar "Logo van de school".',
+      'Ga naar Beheer → tabblad School.',
       'Klik op "Logo kiezen" en kies het bestand (PNG, JPG, SVG of WebP).',
       'Kijk naar de voorbeelden: zo staat het logo in de zijbalk, op de telefoon en op het rapport.',
       'Is het logo wit of heel licht? Kies dan Donker als achtergrond.',
