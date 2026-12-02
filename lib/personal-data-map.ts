@@ -20,6 +20,8 @@ export const OWNED_TABLES = [
   // Free text about one pupil's progress ("begonnen bij / doel / nu"). It has
   // no use for the school's statistics once the name is gone.
   { table: 'student_goals',        key: 'student_id' },
+  // "Geen oudergesprek nodig" for this pupil on one evening (migration 57).
+  { table: 'oudercontact_skips',   key: 'student_id' },
   // Grade/attendance change log (migration 47): old and new scores of one
   // pupil. Erased with the pupil, exported on a subject access request.
   { table: 'audit_logs',           key: 'subject_id' },

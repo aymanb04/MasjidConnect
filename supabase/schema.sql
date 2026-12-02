@@ -1703,6 +1703,9 @@ CREATE TABLE public.oudercontact_bookings (
   CONSTRAINT oudercontact_bookings_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.profiles(id) ON DELETE CASCADE,
   CONSTRAINT oudercontact_bookings_booked_by_fkey  FOREIGN KEY (booked_by)  REFERENCES public.profiles(id)
 );
+
+-- oudercontact_skips ("geen gesprek nodig") and the capacity trigger live in migration 57
+-- only: replaying them here would wall the table before 48 and upset the bench's pre-48 check.
 -- RLS: tenant reads slots; teacher/admin manage own/tenant slots; student books
 -- own (or admin on behalf); the slot's teacher + admin read bookings.
 
