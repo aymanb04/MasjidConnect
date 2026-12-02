@@ -17,6 +17,7 @@ import { ReactivateUserButton } from '@/components/features/admin/ReactivateUser
 import { MoveStudentModal } from '@/components/features/admin/MoveStudentModal'
 import { EditUserModal } from '@/components/features/admin/EditUserModal'
 import { ResetPasswordButton } from '@/components/features/admin/ResetPasswordButton'
+import { SendLoginLinkButton } from '@/components/features/admin/SendLoginLinkButton'
 import { ExportUserButton } from '@/components/features/admin/ExportUserButton'
 import { PROFILE_COLUMNS, withContacts } from '@/lib/profile-contacts'
 import LogoUploader from '@/components/features/admin/LogoUploader'
@@ -38,6 +39,9 @@ export default function BeheerPage() {
   const [archivedLoading, setArchivedLoading] = useState(false)
   const [userSearch, setUserSearch]           = useState('')
   const [roleFilter, setRoleFilter]           = useState('all')
+  // id -> last sign-in (null = never), from /api/user/sign-in-status. Missing
+  // (still loading or the call failed) shows no badge rather than a wrong one.
+  const [lastSignIn, setLastSignIn]           = useState<Record<string, string | null> | null>(null)
 
   const [moveStudent, setMoveStudent]         = useState<{ id: string; first_name: string; last_name: string } | null>(null)
   const [editUser, setEditUser]               = useState<any | null>(null)
@@ -69,6 +73,17 @@ export default function BeheerPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on the listed deps; the loader is not memoised
   }, [profile])
 
+  // Never blocks the page: without it the list simply shows no badges.
+  async function loadSignInStatus() {
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/api/user/sign-in-status', { headers: { Authorization: `Bearer ${session?.access_token ?? ''}` } })
+      if (!res.ok) { console.error('sign-in-status', res.status); return }
+      const data = await res.json()
+      setLastSignIn(data.lastSignIn ?? null)
+    } catch (e) { console.error(e) }
+  }
+
   async function loadData() {
     const tid = profile!.tenant_id
     setLoading(true)
@@ -90,6 +105,7 @@ export default function BeheerPage() {
     const { data: withC, error: cErr2 } = await withContacts(supabase, (u ?? []) as unknown as { id: string }[])
     if (cErr2) { console.error(cErr2); setLoadErr(cErr2); setLoading(false); return }
     setUsers(withC)
+    loadSignInStatus()
     setClasses(sortClasses((c ?? []).map((x: any) => ({
       ...x, group_name: x.groups?.name, group_created_at: x.groups?.created_at,
     }))))
@@ -157,9 +173,12 @@ export default function BeheerPage() {
   const students   = users.filter(u => u.role === 'student')
   const admins     = users.filter(u => u.role === 'admin')
   const counselors = users.filter(u => u.role === 'leerlingenbegeleiding')
+  const neverIn = (u: any) => !!lastSignIn && u.id in lastSignIn && lastSignIn[u.id] === null
+  const never      = users.filter(neverIn)
 
   const filteredUsers = users.filter(u => {
-    if (roleFilter !== 'all' && u.role !== roleFilter) return false
+    if (roleFilter === 'never') { if (!neverIn(u)) return false }
+    else if (roleFilter !== 'all' && u.role !== roleFilter) return false
     if (userSearch) {
       const q = userSearch.toLowerCase()
       return `${u.first_name} ${u.last_name}`.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q)
@@ -350,7 +369,9 @@ export default function BeheerPage() {
                 { key: 'teacher', label: 'Leerkrachten',count: teachers.length },
                 { key: 'admin',   label: 'Admins',      count: admins.length   },
                 { key: 'leerlingenbegeleiding', label: 'Begeleiding', count: counselors.length },
-              ] as const).map(tab => (
+                // Who has never signed in: in August 9 of 12 teachers, and nobody could see it.
+                ...(never.length ? [{ key: 'never', label: 'Nooit ingelogd', count: never.length }] : []),
+              ]).map(tab => (
                 <button key={tab.key} onClick={() => setRoleFilter(tab.key)}
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                     roleFilter === tab.key
@@ -399,9 +420,15 @@ export default function BeheerPage() {
                     <div className="text-sm font-medium text-gray-800 truncate">{u.first_name} {u.last_name}</div>
                     <div className="text-xs text-gray-400 truncate">{u.email}</div>
                   </div>
+                  {neverIn(u) && (
+                    <span className="badge flex-shrink-0 bg-gray-100 text-gray-600" title="Heeft nog nooit ingelogd">Nooit ingelogd</span>
+                  )}
                   <span className={`badge flex-shrink-0 ${rb.color}`}>{rb.label}</span>
                   <div className="flex flex-wrap items-center justify-end gap-1 ml-auto max-w-full">
                     <ExportUserButton userId={u.id} name={`${u.first_name} ${u.last_name}`} />
+                    {u.id !== profile.id && ['teacher', 'admin', 'leerlingenbegeleiding'].includes(u.role) && (
+                      <SendLoginLinkButton userId={u.id} name={`${u.first_name} ${u.last_name}`} />
+                    )}
                     {u.id !== profile.id && (
                       <ResetPasswordButton userId={u.id} name={`${u.first_name} ${u.last_name}`} />
                     )}

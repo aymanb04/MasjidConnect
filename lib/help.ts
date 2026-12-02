@@ -519,6 +519,23 @@ export const HELP_ARTICLES: HelpArticle[] = [
     keywords: 'verplaatsen andere groep klas wisselen vak uitschrijven',
   },
   {
+    id: 'nooit-ingelogd', category: 'Klassen en gebruikers', for: ['admin'],
+    title: 'Zien wie nog nooit inlogde, en een nieuwe link sturen',
+    intro: 'Bij wie nog nooit inlogde, staat "Nooit ingelogd" naast de naam.',
+    steps: [
+      'Ga naar Beheer → tabblad Gebruikers.',
+      'Klik op "Nooit ingelogd" om alleen die mensen te zien.',
+      'Bij een leerkracht of iemand van het bestuur: klik op het envelopje (Nieuwe link sturen) → OK.',
+      'De persoon krijgt een mail met een link om een wachtwoord te kiezen en in te loggen.',
+    ],
+    letOp: [
+      'Een leerling krijgt geen mail (het schooladres ontvangt geen post). Geef een leerling een nieuw wachtwoord met het sleuteltje.',
+      'Komt de mail niet aan? Kijk samen in de map Ongewenst, of geef een nieuw wachtwoord met het sleuteltje.',
+      'Je kan ongeveer één link per minuut naar dezelfde persoon sturen.',
+    ],
+    keywords: 'nooit ingelogd uitnodiging opnieuw link mail inloggen leerkracht',
+  },
+  {
     id: 'nieuw-wachtwoord', category: 'Klassen en gebruikers', for: ['admin'],
     title: 'Iemand een nieuw wachtwoord geven',
     steps: [
