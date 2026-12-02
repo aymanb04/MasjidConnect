@@ -132,7 +132,7 @@ const TENANT_TABLES: { table: string; orderBy?: string; select?: string }[] = [
     { table: 'tenant_documents' }, { table: 'tenant_document_acks' },
     { table: 'fee_config' }, { table: 'fee_payments' }, { table: 'payments' },
     { table: 'grade_categories' }, { table: 'student_goals' }, { table: 'rapport_cards' },
-    { table: 'calendar_events' }, { table: 'class_sessions' }, { table: 'oudercontact_slots' },
+    { table: 'calendar_events' }, { table: 'class_sessions' }, { table: 'oudercontact_slots' }, { table: 'oudercontact_skips' },
     { table: 'feedback' }, { table: 'audit_logs' },
     // The token is a live credential for an invitation not yet accepted.
     { table: 'invitations', select: 'id, tenant_id, email, role, class_id, invited_by, accepted_at, expires_at, created_at' },

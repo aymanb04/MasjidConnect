@@ -88,6 +88,7 @@ BEGIN
   INSERT INTO oudercontact_slots (tenant_id, teacher_id, starts_at, ends_at) VALUES (t, tch, '2026-12-05 10:00+01', '2026-12-05 10:15+01') RETURNING id INTO slot;
   PERFORM bench.reg('oudercontact_slots', slot, s);
   INSERT INTO oudercontact_bookings (slot_id, student_id, booked_by) VALUES (slot, stu, stu) RETURNING id INTO tmp; PERFORM bench.reg('oudercontact_bookings', tmp, s);
+  INSERT INTO oudercontact_skips (tenant_id, teacher_id, student_id, on_date, created_by) VALUES (t, tch, stu2, '2026-12-05', tch) RETURNING id INTO tmp; PERFORM bench.reg('oudercontact_skips', tmp, s);
 
   INSERT INTO rapport_cards (tenant_id, student_id, school_year_id, semester) VALUES (t, stu, y, 1) RETURNING id INTO rc;
   PERFORM bench.reg('rapport_cards', rc, s);

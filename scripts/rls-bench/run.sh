@@ -25,10 +25,13 @@ q < scripts/rls-bench/20_tests.sql >/dev/null || exit 1
 echo "── with the wall (and the 47 audit triggers)";    echo "SELECT bench.census('wall');   SELECT bench.attack('wall');"   | q >/dev/null || exit 1
 # 48 (and anything later) first: the "nowall" census below must run on the
 # original permissive policies, so it also proves 48 changed no outcome.
-snap="SELECT md5(string_agg(tablename||policyname||permissive||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,''), '|' ORDER BY tablename, policyname)) FROM pg_policies WHERE schemaname='public'"
+# Compared: tables that existed before 48 (later migrations add tables, e.g. 57's
+# oudercontact_skips). Left out: the booking policies 57 rewrites on purpose
+# (rls-bench 50_oudercontact.sql tests those instead).
+snap="SELECT md5(string_agg(tablename||policyname||permissive||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,''), '|' ORDER BY tablename, policyname)) FROM pg_policies WHERE schemaname='public' AND tablename IN (SELECT tablename FROM bench_meta.pre48_policies) AND NOT (tablename = 'oudercontact_bookings' AND policyname IN ('teacher_read_slot_bookings','student_manage_own_booking','teacher_manage_slot_bookings'))"
 q < supabase/48_rollback.sql >/dev/null || { echo "FAIL  48_rollback.sql"; exit 1; }
 # The pre-48 policies of the tables that still exist (55 and 56 drop tables).
-pre48=$(echo "SELECT md5(string_agg(sig, '|' ORDER BY tablename, policyname)) FROM bench_meta.pre48_policies WHERE to_regclass('public.' || quote_ident(tablename)) IS NOT NULL" | q)
+pre48=$(echo "SELECT md5(string_agg(sig, '|' ORDER BY tablename, policyname)) FROM bench_meta.pre48_policies WHERE to_regclass('public.' || quote_ident(tablename)) IS NOT NULL AND NOT (tablename = 'oudercontact_bookings' AND policyname IN ('teacher_read_slot_bookings','student_manage_own_booking','teacher_manage_slot_bookings'))" | q)
 [ -n "$pre48" ] && [ "$(echo "$snap" | q)" = "$pre48" ] || { echo "FAIL  48_rollback.sql does not restore the policies load.sh recorded before 48"; exit 1; }
 echo "── 48_rollback restores the exact pre-48 policies: ok"
 if q < supabase/46_rollback.sql >/dev/null 2>&1; then echo "FAIL  46_rollback.sql ran while 47 is installed (its guard should refuse)"; exit 1; fi
@@ -127,6 +130,9 @@ SQL
 ( echo "SET check_function_bodies = off;"; cat supabase/55_drop_student_reports.sql ) | q >/dev/null || { echo "FAIL  55 on an empty table"; exit 1; }
 gone55=$(echo "SELECT to_regclass('public.student_reports') IS NULL" | q)
 [ "$gone55" = "t" ] && echo "PASS  55 drops the empty table" || { echo "FAIL  student_reports still there"; ok55=0; }
+echo "── oudercontact (57)"
+ouder=$(q < scripts/rls-bench/50_oudercontact.sql) || { echo "FAIL  50_oudercontact.sql"; exit 1; }
+echo "$ouder"
 # 56 keeps lidgeld and removes chart + lonen. Roll back, put a chart payment
 # and pay rows in, re-apply: lidgeld rows must survive, the rest must be gone.
 before56=$(echo "SELECT count(*) FROM fee_payments WHERE fee_type = 'membership'" | q)
@@ -195,6 +201,8 @@ echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed no
 [ "$changed54" = "0" ]     || { echo "FAIL  migration 54 changes $changed54 outcomes"; fail=1; }
 [ "$ok55" = "1" ]          || { echo "FAIL  migration 55 guard checks (above)"; fail=1; }
 [ "$ok56" = "1" ]          || { echo "FAIL  migration 56 checks (above)"; fail=1; }
+echo "$ouder" | grep -q "^FAIL" && { echo "FAIL  oudercontact checks (above)"; fail=1; }
+echo "$ouder" | grep -q "^PASS" || { echo "FAIL  oudercontact checks printed nothing"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
 [ "$walls" = "$tables" ]   || { echo "FAIL  $walls walls for $tables tables"; fail=1; }
