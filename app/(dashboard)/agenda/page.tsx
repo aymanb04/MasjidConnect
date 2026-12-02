@@ -9,6 +9,7 @@ import { format } from 'date-fns'
 import { ChevronLeft, ChevronRight, CalendarPlus, CalendarDays } from 'lucide-react'
 import Link from 'next/link'
 import EventModal, { type CalendarEvent } from '@/components/features/agenda/EventModal'
+import { LessonsOverview } from '@/components/features/classes/LessonTimes'
 
 const DAY_HEADERS = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo']
 
@@ -242,7 +243,7 @@ export default function AgendaPage() {
       <div className="page-header flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-title">Agenda</h1>
-          <p className="page-subtitle">Activiteiten en deadlines</p>
+          <p className="page-subtitle">Lessen, activiteiten en deadlines</p>
         </div>
         {isAdmin && (
           <button onClick={() => setEditing('new')} className="btn-primary">
@@ -250,6 +251,8 @@ export default function AgendaPage() {
           </button>
         )}
       </div>
+
+      <LessonsOverview profile={profile!} />
 
       <div className="card p-6 mb-6">
         <div className="flex items-center justify-between mb-5">

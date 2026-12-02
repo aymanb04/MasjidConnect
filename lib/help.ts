@@ -391,7 +391,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     id: 'lesmodule', category: 'Lesmateriaal en communicatie', for: ['teacher'],
     title: 'Lesmateriaal delen (lesmodules)',
     steps: [
-      'Ga naar Lesmodules en klik op Nieuwe module.',
+      'Ga naar Klassen, open de klas en klik bij Lesmodules op Nieuw.',
       'Kies de klas, geef een Naam en eventueel een Beschrijving.',
       'Laat "Zichtbaar voor leerlingen" aan als ze het meteen mogen zien. Klik op Module aanmaken.',
       'Open de module, klik op Document toevoegen, kies het bestand, geef het een naam en klik op Uploaden.',
@@ -582,11 +582,15 @@ export const HELP_ARTICLES: HelpArticle[] = [
     id: 'rooster', category: 'De school inrichten', for: ['admin'],
     title: 'Het lesrooster invullen',
     steps: [
-      'Ga naar Rooster en klik op Les toevoegen.',
-      'Kies de Klas, de Dag, het Beginuur en het Einduur, en eventueel de Locatie.',
-      'Klik op Toevoegen. Herhaal voor elke les.',
+      'Ga naar Klassen en open de klas.',
+      'Klik bij Lesmomenten op Toevoegen.',
+      'Kies de Dag, Van en Tot, en eventueel het Lokaal. Klik op Toevoegen. Herhaal voor elke les van die klas.',
     ],
-    keywords: 'rooster uurrooster lessen uur lokaal',
+    letOp: [
+      'Iedereen ziet de lessen bovenaan in de Agenda.',
+      'De lesmomenten bepalen ook de melding "lessen zonder aanwezigheid" op het dashboard.',
+    ],
+    keywords: 'rooster uurrooster lessen uur lokaal lesmoment',
   },
   {
     id: 'agenda', category: 'De school inrichten', for: ['admin'],
