@@ -48,9 +48,8 @@ const AUDIENCES = [
         icon: Users,
         title: 'For the school board',
         points: [
-            'Invite pupils by e-mail or import them from CSV.',
-            'Track membership fees per pupil and per family.',
-            'Monthly teacher pay: hours × hourly rate, calculated automatically.',
+            'Add teachers and pupils yourself, and see who has never signed in.',
+            'Track membership fees per pupil: who has paid, who has not.',
             'Move to the next school year with one wizard.',
         ],
     },
@@ -82,7 +81,7 @@ const FEATURES = [
     { icon: CheckCircle2, title: 'Attendance', body: 'Mark a class in under a minute, with a yearly overview per pupil and a signal on repeated absence.' },
     { icon: GraduationCap, title: 'Report cards', body: 'Twice a year, bilingual Arabic/Dutch, right-to-left where it should be, printable as PDF.' },
     { icon: FolderOpen, title: 'Pupil records', body: 'Contact details, family links, notes and documents, with a separate role for pupil counsellors.' },
-    { icon: Wallet, title: 'Fees & payroll', body: 'Membership fees per pupil, a fee per family, and the team’s monthly pay. Visible to the board only.' },
+    { icon: Wallet, title: 'Membership fees', body: 'See per pupil who has paid the membership fee and who has not, with the due date. Visible to the board only.' },
     { icon: CalendarDays, title: 'Timetable & calendar', body: 'The weekly timetable per class, and a calendar that shows each person only their own lessons and deadlines.' },
     { icon: Megaphone, title: 'Announcements', body: 'One message to the whole school, one group, one class or the teaching team only.' },
 ]

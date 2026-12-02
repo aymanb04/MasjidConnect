@@ -5,7 +5,7 @@
 --   - New role 'leerlingenbegeleiding' (role CHECK + counselor read branches)
 --   - announcements: + group_id, + audience; 3 read policies → 1 audience-aware
 --   - New tables: families, student_details, student_notes, student_documents,
---     fee_config, fee_payments, staff_pay, payroll_entries, class_tests,
+--     fee_config, fee_payments, class_tests,
 --     test_scores, oudercontact_slots, oudercontact_bookings
 --   - New private storage bucket 'student-documents'
 --   (Full RLS for the new tables is authoritative in supabase/14..18_*.sql)
@@ -1604,16 +1604,14 @@ CREATE TABLE public.student_documents (
 -- RLS: same as student_notes. Private storage bucket 'student-documents'
 -- path {tenant_id}/{student_id}/{ts}_{name}, folder-scoped (no student access).
 
--- ---- Migration 15: student fees + payroll (admin-only) -----
+-- ---- Migration 15: lidgeld (admin-only); chart + payroll removed by migration 56 -----
 
 CREATE TABLE public.fee_config (
   id                uuid NOT NULL DEFAULT uuid_generate_v4(),
   tenant_id         uuid NOT NULL,
   school_year_id    uuid NOT NULL,
   membership_amount numeric NOT NULL DEFAULT 0 CHECK (membership_amount >= 0),
-  chart_amount      numeric NOT NULL DEFAULT 0 CHECK (chart_amount >= 0),
   membership_due    date,
-  chart_due         date,
   created_at        timestamp with time zone DEFAULT now(),
   updated_at        timestamp with time zone DEFAULT now(),
   CONSTRAINT fee_config_pkey PRIMARY KEY (id),
@@ -1626,7 +1624,7 @@ CREATE TABLE public.fee_payments (
   id             uuid NOT NULL DEFAULT uuid_generate_v4(),
   tenant_id      uuid NOT NULL,
   school_year_id uuid NOT NULL,
-  fee_type       text NOT NULL CHECK (fee_type IN ('membership', 'chart')),
+  fee_type       text NOT NULL CHECK (fee_type = 'membership'),
   student_id     uuid,
   family_id      uuid,
   amount         numeric NOT NULL CHECK (amount >= 0),
@@ -1638,39 +1636,11 @@ CREATE TABLE public.fee_payments (
   CONSTRAINT fee_payments_school_year_id_fkey FOREIGN KEY (school_year_id) REFERENCES public.school_years(id) ON DELETE CASCADE,
   CONSTRAINT fee_payments_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.profiles(id) ON DELETE CASCADE,
   CONSTRAINT fee_payments_family_id_fkey FOREIGN KEY (family_id) REFERENCES public.families(id) ON DELETE CASCADE,
-  CONSTRAINT fee_payments_target_check CHECK (
-    (fee_type = 'membership' AND student_id IS NOT NULL AND family_id IS NULL)
-    OR (fee_type = 'chart' AND family_id IS NOT NULL AND student_id IS NULL)
-  )
+  CONSTRAINT fee_payments_target_check CHECK (student_id IS NOT NULL AND family_id IS NULL)
 );
--- Partial unique indexes: one membership per student/year, one chart per family/year.
+-- Partial unique index: one membership per student/year. family_id is always NULL since 56.
 
-CREATE TABLE public.staff_pay (
-  staff_id    uuid NOT NULL,
-  tenant_id   uuid NOT NULL,
-  hourly_rate numeric NOT NULL CHECK (hourly_rate >= 0),
-  updated_at  timestamp with time zone DEFAULT now(),
-  CONSTRAINT staff_pay_pkey PRIMARY KEY (staff_id),
-  CONSTRAINT staff_pay_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES public.profiles(id) ON DELETE CASCADE,
-  CONSTRAINT staff_pay_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE
-);
-
-CREATE TABLE public.payroll_entries (
-  id            uuid NOT NULL DEFAULT uuid_generate_v4(),
-  tenant_id     uuid NOT NULL,
-  staff_id      uuid NOT NULL,
-  period_month  text NOT NULL,
-  hours         numeric NOT NULL CHECK (hours >= 0),
-  rate_snapshot numeric NOT NULL CHECK (rate_snapshot >= 0),
-  amount        numeric NOT NULL CHECK (amount >= 0),
-  created_at    timestamp with time zone DEFAULT now(),
-  CONSTRAINT payroll_entries_pkey PRIMARY KEY (id),
-  CONSTRAINT payroll_entries_staff_month_key UNIQUE (staff_id, period_month),
-  CONSTRAINT payroll_entries_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE,
-  CONSTRAINT payroll_entries_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES public.profiles(id) ON DELETE CASCADE
-);
--- period_month CHECK (YYYY-MM) omitted here for readability; see migration 15.
--- RLS for all four: admin + super_admin only, tenant-scoped. NO teacher/student/counselor.
+-- RLS for both: admin + super_admin only, tenant-scoped. NO teacher/student/counselor.
 
 -- ---- Migration 16: manual test / offline scores ------------
 

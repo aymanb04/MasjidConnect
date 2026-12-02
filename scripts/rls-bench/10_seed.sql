@@ -111,9 +111,6 @@ BEGIN
 
   INSERT INTO fee_config (tenant_id, school_year_id) VALUES (t, y) RETURNING id INTO tmp; PERFORM bench.reg('fee_config', tmp, s);
   INSERT INTO fee_payments (tenant_id, school_year_id, fee_type, amount, student_id) VALUES (t, y, 'membership', 50, stu) RETURNING id INTO tmp; PERFORM bench.reg('fee_payments', tmp, s);
-  INSERT INTO staff_pay (staff_id, tenant_id, hourly_rate) VALUES (tch, t, 15);
-  PERFORM bench.reg('staff_pay', tch, s, 'staff_id');
-  INSERT INTO payroll_entries (tenant_id, staff_id, period_month, hours, rate_snapshot, amount) VALUES (t, tch, '2026-10', 8, 15, 120) RETURNING id INTO tmp; PERFORM bench.reg('payroll_entries', tmp, s);
 
   INSERT INTO tenant_documents (tenant_id, title, file_name, file_url, uploaded_by, doc_type, is_published) VALUES (t, 'Reglement', 'reg.pdf', 'x/reg.pdf', adm, 'reglement', true) RETURNING id INTO doc;
   PERFORM bench.reg('tenant_documents', doc, s);
