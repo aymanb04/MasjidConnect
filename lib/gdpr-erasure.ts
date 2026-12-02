@@ -239,21 +239,6 @@ export async function eraseUserData(
     else countRows('student_documents', docs.length)
   }
 
-  // ── Rapport PDFs (carry the pupil's name inside the document itself) ───────
-  const { data: reports, error: repErr } = await admin
-    .from('student_reports')
-    .select('id, file_url')
-    .eq('student_id', userId)
-  if (repErr) report.errors.push(`student_reports read: ${repErr.message}`)
-
-  if (reports?.length) {
-    await removeObjects(admin, 'student-reports',
-      reports.map(r => toStoragePath('student-reports', r.file_url)), report)
-    const { error } = await admin.from('student_reports').delete().eq('student_id', userId)
-    if (error) report.errors.push(`student_reports delete: ${error.message}`)
-    else countRows('student_reports', reports.length)
-  }
-
   // ── Submissions: files, text, and the teacher's feedback on them ───────────
   const { data: submissions, error: subsErr } = await admin
     .from('submissions')
@@ -298,7 +283,7 @@ export async function eraseUserData(
   // `<tenant_id>/<student_id>/<timestamp>_<name>` (see the dossiers page).
   if (opts.tenantId) {
     const prefix = `${opts.tenantId}/${userId}`
-    for (const bucket of ['student-documents', 'student-reports'] as const) {
+    for (const bucket of ['student-documents'] as const) {
       const { data: leftovers, error } = await admin.storage.from(bucket).list(prefix, { limit: 1000 })
       if (error) { report.errors.push(`storage/${bucket} list: ${error.message}`); continue }
       if (leftovers?.length) {

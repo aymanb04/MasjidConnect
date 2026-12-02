@@ -70,7 +70,6 @@ async function exportUser(userId: string) {
 
     // Erased by their own code in lib/gdpr-erasure.ts, because they point at files.
     put('student_documents',   await fetchAll('student_documents', 'student_id', userId))
-    put('student_reports',     await fetchAll('student_reports', 'student_id', userId))
     const cards = (data.rapport_cards as any[] | undefined) ?? []
     if (cards.length) put('rapport_lines', await fetchAll('rapport_lines', 'rapport_card_id', cards.map(c => c.id)))
 
@@ -83,7 +82,6 @@ async function exportUser(userId: string) {
     // Files, as a manifest with one-hour download links.
     const files: FileEntry[] = []
     files.push(...await signAll('student-documents', ((data.student_documents as any[]) ?? []).map(d => d.file_url)))
-    files.push(...await signAll('student-reports', ((data.student_reports as any[]) ?? []).map(r => r.file_url)))
     if (subIds.length) {
         const sf = await fetchAll('submission_files', 'submission_id', subIds)
         files.push(...await signAll('submission-files', sf.map(f => f.file_url)))
@@ -130,7 +128,7 @@ const TENANT_TABLES: { table: string; orderBy?: string; select?: string }[] = [
     { table: 'school_years' }, { table: 'groups' }, { table: 'classes' },
     { table: 'profiles' }, { table: 'announcements' }, { table: 'families' },
     { table: 'student_details', orderBy: 'student_id' }, { table: 'student_notes' },
-    { table: 'student_documents' }, { table: 'student_reports' },
+    { table: 'student_documents' },
     { table: 'tenant_documents' }, { table: 'tenant_document_acks' },
     { table: 'fee_config' }, { table: 'fee_payments' }, { table: 'payments' },
     { table: 'payroll_entries' }, { table: 'staff_pay', orderBy: 'staff_id' },

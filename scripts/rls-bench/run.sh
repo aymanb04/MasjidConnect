@@ -111,6 +111,21 @@ echo "SELECT bench.census('without54')" | q >/dev/null || exit 1
 ( echo "SET check_function_bodies = off;"; cat supabase/54_tenant_logo_bg.sql ) | q >/dev/null || { echo "FAIL  re-applying 54"; exit 1; }
 changed54=$(echo "SELECT count(*) FROM bench.results a JOIN bench.results b ON a.label='with54' AND b.label='without54' AND (a.who,a.tbl,a.metric)=(b.who,b.tbl,b.metric) WHERE a.value IS DISTINCT FROM b.value" | q)
 echo "── 54 changes $changed54 own-school outcomes (expect 0)"
+# 55 drops student_reports, but only when it is empty. Prove the guard bites:
+# recreate the table (55_rollback), put one row in, and 55 must refuse.
+guard55=$( { cat supabase/55_rollback.sql
+             echo "INSERT INTO student_reports (tenant_id, student_id, class_id, school_year_id, uploaded_by, semester, file_name, file_url)
+                   SELECT c.tenant_id, cs.student_id, c.id, c.school_year_id, cs.student_id, 1, 'r.pdf', 'x/r.pdf'
+                     FROM classes c JOIN class_students cs ON cs.class_id = c.id LIMIT 1;"; } | q 2>&1 >/dev/null; \
+           ( echo "SET check_function_bodies = off;"; cat supabase/55_drop_student_reports.sql ) | q 2>&1 >/dev/null )
+if echo "$guard55" | grep -q "student_reports is not empty"; then echo "PASS  55 refuses to drop student_reports while it holds a row"; ok55=1
+else echo "FAIL  55 dropped (or failed differently) with a row present: $guard55"; ok55=0; fi
+q <<'SQL' >/dev/null || { echo "FAIL  cleaning up after the 55 guard probe"; exit 1; }
+DELETE FROM student_reports;
+SQL
+( echo "SET check_function_bodies = off;"; cat supabase/55_drop_student_reports.sql ) | q >/dev/null || { echo "FAIL  55 on an empty table"; exit 1; }
+gone55=$(echo "SELECT to_regclass('public.student_reports') IS NULL" | q)
+[ "$gone55" = "t" ] && echo "PASS  55 drops the empty table" || { echo "FAIL  student_reports still there"; ok55=0; }
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -161,6 +176,7 @@ echo "$marks" | grep -q "^FAIL" && { echo "FAIL  rapport marks checks (above)"; 
 echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed nothing"; fail=1; }
 [ "$changed53" = "0" ]     || { echo "FAIL  migration 53 changes $changed53 outcomes"; fail=1; }
 [ "$changed54" = "0" ]     || { echo "FAIL  migration 54 changes $changed54 outcomes"; fail=1; }
+[ "$ok55" = "1" ]          || { echo "FAIL  migration 55 guard checks (above)"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
 [ "$walls" = "$tables" ]   || { echo "FAIL  $walls walls for $tables tables"; fail=1; }

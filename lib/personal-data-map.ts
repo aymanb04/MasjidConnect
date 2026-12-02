@@ -59,6 +59,5 @@ export const EXPORT_ONLY_TABLES = [
 /** Buckets that can hold files belonging to one person. */
 export const USER_BUCKETS = [
   'student-documents',
-  'student-reports',
   'submission-files',
 ] as const

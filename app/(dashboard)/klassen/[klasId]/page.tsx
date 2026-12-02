@@ -9,6 +9,7 @@ import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { getDeadlineLabel, getSubmissionStatusBadge, isHandedInViaApp } from '@/lib/utils'
 import { ArrowLeft, FileText, BookOpen, Users, Plus, Clock, GraduationCap, Mail, BarChart2, X, Loader2, SlidersHorizontal } from 'lucide-react'
 import Link from 'next/link'
+import { ClassLessonTimes } from '@/components/features/classes/LessonTimes'
 
 export default function KlasDetailPage() {
   const { klasId } = useParams()
@@ -228,6 +229,7 @@ export default function KlasDetailPage() {
         </div>
 
         <div className="space-y-4">
+          <ClassLessonTimes classId={klasId as string} tenantId={klas.tenant_id} canEdit={isAdmin} />
           {/* Teachers */}
           <div className="card p-6 h-fit">
             <div className="flex items-center gap-2 mb-4">

@@ -85,11 +85,10 @@ for (const p of archived) {
   if (!dossierDue && !resultsDue) continue
   due++
 
-  const [details, notes, docs, reports] = await Promise.all([
+  const [details, notes, docs] = await Promise.all([
     q(`student_details?student_id=eq.${p.id}&select=student_id`),
     q(`student_notes?student_id=eq.${p.id}&select=id`),
     q(`student_documents?student_id=eq.${p.id}&select=id,doc_type`),
-    q(`student_reports?student_id=eq.${p.id}&select=id`),
   ])
 
   const health = docs.filter(d => d.doc_type === 'disability').length
@@ -102,8 +101,7 @@ for (const p of archived) {
     resultsDue ? `resultaten (${RESULTS_MONTHS}m)` : null,
   ].filter(Boolean).join(' + ')}`)
   console.log(`   still stored : details=${details.length} notes=${notes.length} ` +
-              `documents=${docs.length}${health ? ` (waarvan ${health} zorg/gezondheid!)` : ''} ` +
-              `rapporten=${reports.length}`)
+              `documents=${docs.length}${health ? ` (waarvan ${health} zorg/gezondheid!)` : ''}`)
   console.log(`   id           : ${p.id}\n`)
 }
 
