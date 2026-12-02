@@ -20,9 +20,6 @@ export const OWNED_TABLES = [
   // Free text about one pupil's progress ("begonnen bij / doel / nu"). It has
   // no use for the school's statistics once the name is gone.
   { table: 'student_goals',        key: 'student_id' },
-  // A staff member's current hourly rate. Not a bookkeeping record: every
-  // payroll entry keeps its own rate_snapshot.
-  { table: 'staff_pay',            key: 'staff_id'   },
   // Grade/attendance change log (migration 47): old and new scores of one
   // pupil. Erased with the pupil, exported on a subject access request.
   { table: 'audit_logs',           key: 'subject_id' },
@@ -53,7 +50,6 @@ export const EXPORT_ONLY_TABLES = [
   // carved out of the right to erasure by Art. 17(3)(b). The data subject can
   // still SEE them under Art. 15 — the right of access has no such carve-out.
   { table: 'fee_payments',    key: 'student_id' },
-  { table: 'payroll_entries', key: 'staff_id'   },
 ] as const
 
 /** Buckets that can hold files belonging to one person. */

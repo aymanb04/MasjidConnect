@@ -18,7 +18,7 @@ import { OWNED_TABLES, SCRUBBED_TABLES } from './personal-data-map'
 // This module is the single erasure path. Both routes call it, so they cannot
 // drift apart again.
 //
-// DELIBERATELY NOT ERASED — fee_payments and payroll_entries. Accounting records
+// DELIBERATELY NOT ERASED — fee_payments (lidgeld). Accounting records
 // carry a statutory retention duty (Belgian bookkeeping law, 7 years), which
 // Art. 17(3)(b) carves out of the right to erasure. They key on a UUID whose
 // profile is scrubbed, so they hold no readable identity afterwards.

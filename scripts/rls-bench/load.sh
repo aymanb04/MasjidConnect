@@ -47,6 +47,13 @@ INSERT INTO bench_meta.policy_snapshot
 SELECT 'pre48', md5(string_agg(tablename||policyname||permissive||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,''), '|' ORDER BY tablename, policyname))
   FROM pg_policies WHERE schemaname = 'public'
 ON CONFLICT (label) DO UPDATE SET md5 = EXCLUDED.md5;
+-- Row by row as well: a later migration may drop a table (55, 56), and its
+-- policies then rightly disappear; run.sh compares only tables that still exist.
+CREATE TABLE IF NOT EXISTS bench_meta.pre48_policies (tablename name, policyname name, sig text);
+TRUNCATE bench_meta.pre48_policies;
+INSERT INTO bench_meta.pre48_policies
+SELECT tablename, policyname, tablename||policyname||permissive||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,'')
+  FROM pg_policies WHERE schemaname = 'public';
 SQL
     fi
     run "$(basename "$f" .sql)" "$f"

@@ -630,17 +630,16 @@ export const HELP_ARTICLES: HelpArticle[] = [
   },
   {
     id: 'betalingen', category: 'De school inrichten', for: ['admin'],
-    title: 'Lidgeld en betalingen bijhouden',
+    title: 'Lidgeld bijhouden',
     steps: [
-      'Ga naar Betalingen. Vul de tarieven in (Lidgeld per leerling, vervaldatum) en klik op Tarieven opslaan.',
-      'Onder Lidgeld duid je per leerling aan wie Betaald heeft.',
-      'Onder Lonen vul je per leerkracht het uurtarief en de uren in.',
+      'Ga naar Betalingen. Vul het Bedrag per leerling en de Vervaldatum in en klik op Tarief opslaan.',
+      'Duid per leerling aan wie Betaald heeft.',
     ],
     letOp: [
-      'Een betaling die je per ongeluk aanduidde, zet je terug met Ongedaan maken.',
-      'Voor de Chart-bijdrage per familie moeten leerlingen eerst aan een familie gekoppeld zijn, via hun dossier.',
+      'Een betaling die je per ongeluk aanduidde, zet je terug met het kruisje (Ongedaan maken).',
+      'Na de vervaldatum staat bij wie nog niet betaalde "Vervallen".',
     ],
-    keywords: 'lidgeld betaling geld chart loon lonen',
+    keywords: 'lidgeld betaling geld betaald vervallen',
   },
   {
     id: 'jaarovergang', category: 'De school inrichten', for: ['admin'],

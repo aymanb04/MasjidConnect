@@ -64,8 +64,8 @@ async function exportUser(userId: string) {
     const put = (table: string, rows: any[]) => { if (rows.length) data[table] = rows }
 
     for (const { table, key } of [...OWNED_TABLES, ...SCRUBBED_TABLES, ...EXPORT_ONLY_TABLES]) {
-        // student_details and staff_pay are keyed on the person and have no id column.
-        put(table, await fetchAll(table, key, userId, { orderBy: table === 'student_details' || table === 'staff_pay' ? key : 'id' }))
+        // student_details is keyed on the person and has no id column.
+        put(table, await fetchAll(table, key, userId, { orderBy: table === 'student_details' ? key : 'id' }))
     }
 
     // Erased by their own code in lib/gdpr-erasure.ts, because they point at files.
@@ -131,7 +131,6 @@ const TENANT_TABLES: { table: string; orderBy?: string; select?: string }[] = [
     { table: 'student_documents' },
     { table: 'tenant_documents' }, { table: 'tenant_document_acks' },
     { table: 'fee_config' }, { table: 'fee_payments' }, { table: 'payments' },
-    { table: 'payroll_entries' }, { table: 'staff_pay', orderBy: 'staff_id' },
     { table: 'grade_categories' }, { table: 'student_goals' }, { table: 'rapport_cards' },
     { table: 'calendar_events' }, { table: 'class_sessions' }, { table: 'oudercontact_slots' },
     { table: 'feedback' }, { table: 'audit_logs' },

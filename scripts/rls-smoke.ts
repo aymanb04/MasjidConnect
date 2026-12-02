@@ -115,7 +115,7 @@ async function main() {
         const { data, error } = await student.client.from('profiles').select('id, role').eq('id', student.uid)
         check('student reads own profile', !error && data?.length === 1 && data[0].role === 'student')
 
-        for (const t of ['fee_payments', 'fee_config', 'staff_pay', 'payroll_entries',
+        for (const t of ['fee_payments', 'fee_config',
             'student_documents', 'invitations', 'audit_logs']) {
             await assertHidden(student.client, t, `${t} hidden from student`)
         }
@@ -189,7 +189,7 @@ async function main() {
     console.log('\nteacher:')
     const teacher = await signIn(accounts.teacher)
     {
-        for (const t of ['fee_payments', 'fee_config', 'staff_pay', 'payroll_entries', 'invitations', 'audit_logs']) {
+        for (const t of ['fee_payments', 'fee_config', 'invitations', 'audit_logs']) {
             await assertHidden(teacher.client, t, `${t} hidden from teacher`)
         }
 
@@ -257,7 +257,7 @@ async function main() {
             notesErr?.message ?? `${(notes ?? []).filter(n => n.tenant_id !== cTenant).length} foreign rows`)
 
         // Explicitly NO access to money (migration 13 §"no payment tables").
-        for (const t of ['fee_payments', 'fee_config', 'staff_pay', 'payroll_entries']) {
+        for (const t of ['fee_payments', 'fee_config']) {
             await assertHidden(couns.client, t, `${t} hidden from counselor`)
         }
 

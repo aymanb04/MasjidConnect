@@ -27,7 +27,8 @@ echo "── with the wall (and the 47 audit triggers)";    echo "SELECT bench.c
 # original permissive policies, so it also proves 48 changed no outcome.
 snap="SELECT md5(string_agg(tablename||policyname||permissive||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,''), '|' ORDER BY tablename, policyname)) FROM pg_policies WHERE schemaname='public'"
 q < supabase/48_rollback.sql >/dev/null || { echo "FAIL  48_rollback.sql"; exit 1; }
-pre48=$(echo "SELECT md5 FROM bench_meta.policy_snapshot WHERE label = 'pre48'" | q)
+# The pre-48 policies of the tables that still exist (55 and 56 drop tables).
+pre48=$(echo "SELECT md5(string_agg(sig, '|' ORDER BY tablename, policyname)) FROM bench_meta.pre48_policies WHERE to_regclass('public.' || quote_ident(tablename)) IS NOT NULL" | q)
 [ -n "$pre48" ] && [ "$(echo "$snap" | q)" = "$pre48" ] || { echo "FAIL  48_rollback.sql does not restore the policies load.sh recorded before 48"; exit 1; }
 echo "── 48_rollback restores the exact pre-48 policies: ok"
 if q < supabase/46_rollback.sql >/dev/null 2>&1; then echo "FAIL  46_rollback.sql ran while 47 is installed (its guard should refuse)"; exit 1; fi
@@ -126,6 +127,22 @@ SQL
 ( echo "SET check_function_bodies = off;"; cat supabase/55_drop_student_reports.sql ) | q >/dev/null || { echo "FAIL  55 on an empty table"; exit 1; }
 gone55=$(echo "SELECT to_regclass('public.student_reports') IS NULL" | q)
 [ "$gone55" = "t" ] && echo "PASS  55 drops the empty table" || { echo "FAIL  student_reports still there"; ok55=0; }
+# 56 keeps lidgeld and removes chart + lonen. Roll back, put a chart payment
+# and pay rows in, re-apply: lidgeld rows must survive, the rest must be gone.
+before56=$(echo "SELECT count(*) FROM fee_payments WHERE fee_type = 'membership'" | q)
+q < supabase/56_rollback.sql >/dev/null || { echo "FAIL  56_rollback.sql"; exit 1; }
+q <<'SQL' >/dev/null || { echo "FAIL  seeding chart/pay rows for the 56 probe"; exit 1; }
+INSERT INTO fee_payments (tenant_id, school_year_id, fee_type, amount, family_id)
+  SELECT f.tenant_id, y.id, 'chart', 30, f.id FROM families f JOIN school_years y ON y.tenant_id = f.tenant_id LIMIT 1;
+INSERT INTO staff_pay (staff_id, tenant_id, hourly_rate)
+  SELECT id, tenant_id, 15 FROM profiles WHERE role = 'teacher' LIMIT 1;
+SQL
+( echo "SET check_function_bodies = off;"; cat supabase/56_payments_lidgeld_only.sql ) | q >/dev/null || { echo "FAIL  re-applying 56"; exit 1; }
+after56=$(echo "SELECT count(*) FROM fee_payments WHERE fee_type = 'membership'" | q)
+chart56=$(echo "SELECT (SELECT count(*) FROM fee_payments WHERE family_id IS NOT NULL) || '/' || (to_regclass('public.staff_pay') IS NULL)::text || '/' || (to_regclass('public.payroll_entries') IS NULL)::text" | q)
+if [ "$before56" = "$after56" ] && [ "$before56" -gt 0 ] && [ "$chart56" = "0/true/true" ]; then
+  echo "PASS  56 keeps all $after56 lidgeld payments, removes chart payments and both pay tables"; ok56=1
+else echo "FAIL  56: lidgeld $before56 -> $after56, chart/staff_pay gone/payroll gone = $chart56"; ok56=0; fi
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -177,6 +194,7 @@ echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed no
 [ "$changed53" = "0" ]     || { echo "FAIL  migration 53 changes $changed53 outcomes"; fail=1; }
 [ "$changed54" = "0" ]     || { echo "FAIL  migration 54 changes $changed54 outcomes"; fail=1; }
 [ "$ok55" = "1" ]          || { echo "FAIL  migration 55 guard checks (above)"; fail=1; }
+[ "$ok56" = "1" ]          || { echo "FAIL  migration 56 checks (above)"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
 [ "$walls" = "$tables" ]   || { echo "FAIL  $walls walls for $tables tables"; fail=1; }
