@@ -20,6 +20,10 @@ const LIMITS: Record<string, number> = {
   // a spam run pointless, high enough that a school behind one NAT can retry.
   '/api/contact':          5,
   '/api/tenant/logo':      60,
+  // Reads only; an admin opens Beheer a few times a day.
+  '/api/user/sign-in-status': 120,
+  // Each call mails someone; GoTrue also limits mails per address itself.
+  '/api/user/send-login-link': 20,
   // Destructief en onomkeerbaar: het wist ook de indieningen, de punten en de
   // geuploade bestanden. Ruim genoeg om een lesjaar op te kuisen, laag genoeg
   // dat een gekaapte leerkrachtensessie niet een hele klas leegmaakt.
