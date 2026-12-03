@@ -441,7 +441,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Klik op Aanmaken. Leerlingen kiezen nu samen met hun ouders een moment.',
       'Onder Leerlingen zie je per leerling: ingeschreven (met het uur), Nog niet of Niet nodig.',
       'Belde een ouder? Kies bij die leerling Inplannen… en het uur. Geen gesprek nodig? Klik op Niet nodig.',
-      'Klik op Afdrukken voor de lijst van de avond.',
+      'Klik op Afdrukken: de lijst van de avond opent in een nieuw tabblad, met per uur de leerling, een kolom voor notities, en wie nog niet koos.',
     ],
     letOp: [
       'Eén gezin per moment. Is een moment net gekozen, dan kan niemand anders het nog nemen.',
