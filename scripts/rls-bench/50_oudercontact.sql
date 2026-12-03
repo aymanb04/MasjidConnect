@@ -78,15 +78,16 @@ BEGIN
   res := bench.try(tch, format($q$SELECT 1 FROM oudercontact_bookings WHERE slot_id = %L$q$, free));
   PERFORM pg_temp.ok('control: teacher still reads bookings on their own slot', res = '1', res);
 
-  -- niet nodig
+  -- niet nodig. Dates far from the seed's fixed '2026-12-05' mark for the same
+  -- teacher and pupil: "current_date + 2" hit it exactly on 2026-12-03 (CI #131).
   res := bench.try(tch, format($q$INSERT INTO oudercontact_skips (tenant_id, teacher_id, student_id, on_date, created_by)
-                                 SELECT tenant_id, %L, %L, current_date + 2, %L FROM profiles WHERE id = %L$q$, tch, stu2, tch, tch));
+                                 SELECT tenant_id, %L, %L, current_date + 400, %L FROM profiles WHERE id = %L$q$, tch, stu2, tch, tch));
   PERFORM pg_temp.ok('teacher marks an own pupil "niet nodig"', res = '1', res);
   res := bench.try(tch, format($q$INSERT INTO oudercontact_skips (tenant_id, teacher_id, student_id, on_date, created_by)
-                                 SELECT tenant_id, %L, %L, current_date + 2, %L FROM profiles WHERE id = %L$q$, tch, lonely, tch, tch));
+                                 SELECT tenant_id, %L, %L, current_date + 400, %L FROM profiles WHERE id = %L$q$, tch, lonely, tch, tch));
   PERFORM pg_temp.ok('…not a pupil they do not teach', res = 'E42501', res);
   INSERT INTO oudercontact_skips (tenant_id, teacher_id, student_id, on_date, created_by)
-    SELECT tenant_id, tch, stu2, current_date + 2, tch FROM profiles WHERE id = tch;
+    SELECT tenant_id, tch, stu2, current_date + 400, tch FROM profiles WHERE id = tch;
   res := bench.try(stu2, format($q$SELECT 1 FROM oudercontact_skips WHERE teacher_id = %L$q$, tch));
   PERFORM pg_temp.ok('pupils cannot read the "niet nodig" marks', res = '0', res);
   res := bench.try(admB, format($q$SELECT 1 FROM oudercontact_skips WHERE teacher_id = %L$q$, tch));
