@@ -18,19 +18,21 @@ export interface RapportLineDraft {
   result: number | null
 }
 
-export async function computeRapportLines(
-  studentId: string, yearId: string, semester: 1 | 2,
-): Promise<{ level: string; lines: RapportLineDraft[] }> {
+// Every read must succeed. A failed read used to come back as "no rows", so
+// the card was saved with that subject's score missing and nobody was told.
+const must = <T,>(r: { data: T | null; error: any }, what: string): T => {
+  if (r.error) throw new Error(`${what} laden mislukt: ${r.error.message}`)
+  return (r.data ?? []) as T
+}
+
+/**
+ * The pupil's classes this school year and the level printed on the rapport.
+ * Shared by the score rapport and the dagelijks werk rapport (lib/rapport-goals).
+ */
+export async function pupilClassesAndLevel(
+  studentId: string, yearId: string,
+): Promise<{ level: string; classes: { id: string; name: string; group_id: string | null }[] }> {
   const supabase = getSupabase()
-
-  // Every read must succeed. A failed read used to come back as "no rows", so
-  // the card was saved with that subject's score missing and nobody was told.
-  const must = <T,>(r: { data: T | null; error: any }, what: string): T => {
-    if (r.error) throw new Error(`${what} laden mislukt: ${r.error.message}`)
-    return (r.data ?? []) as T
-  }
-  const none = { data: [] as any[], error: null }
-
   const cs = must<any[]>(await supabase.from('class_students').select('class_id').eq('student_id', studentId), 'klassen')
   const enrolled = cs.map((r: any) => r.class_id)
   if (!enrolled.length) throw new SkipError('zit in geen enkele klas')
@@ -38,7 +40,6 @@ export async function computeRapportLines(
   const classes = must<any[]>(await supabase.from('classes')
     .select('id, name, group_id').in('id', enrolled).eq('school_year_id', yearId).eq('is_archived', false), 'klassen')
   if (!classes.length) throw new SkipError('heeft geen klassen dit schooljaar')
-  const classIds = classes.map((c: any) => c.id)
 
   // Every group the pupil has a class in, e.g. "Groep 1 / Groep 2". Picking one
   // was a guess (the app records no "main" group) and printed a wrong level for
@@ -50,6 +51,16 @@ export async function computeRapportLines(
     level = g.map((x: any) => String(x.name ?? '')).filter(Boolean)
       .sort((a, b) => a.localeCompare(b, 'nl', { numeric: true })).join(' / ')
   }
+  return { level, classes }
+}
+
+export async function computeRapportLines(
+  studentId: string, yearId: string, semester: 1 | 2,
+): Promise<{ level: string; lines: RapportLineDraft[] }> {
+  const supabase = getSupabase()
+  const none = { data: [] as any[], error: null }
+  const { level, classes } = await pupilClassesAndLevel(studentId, yearId)
+  const classIds = classes.map(c => c.id)
 
   const assignList = must<any[]>(await supabase.from('assignments')
     .select('id, class_id, max_score').in('class_id', classIds).eq('is_published', true), 'huiswerk')

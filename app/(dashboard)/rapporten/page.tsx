@@ -6,12 +6,13 @@ import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, readAll } from '@/lib/rapport'
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
+import { computeDoelenLines, KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer } from 'lucide-react'
+import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer, ListChecks } from 'lucide-react'
 
 type Student = { id: string; first_name: string; last_name: string }
-type CardRow = { id: string; student_id: string; status: 'draft' | 'published'; mode?: RapportMode }
+type CardRow = { id: string; student_id: string; status: 'draft' | 'published'; mode?: RapportMode; kind?: RapportKind }
 // Mark-mode lines of the drafts, for "x/y afgerond" and the publish check.
 type MarkLine = { rapport_card_id: string; class_id: string; mark: string | null; comment: string | null; done_at: string | null }
 
@@ -39,6 +40,10 @@ export default function RapportenPage() {
   const [modeBusy, setModeBusy]   = useState(false)
   const [markLines, setMarkLines] = useState<MarkLine[]>([])
   const [myClasses, setMyClasses] = useState<Set<string> | null>(null)      // teacher: own classes; null = all
+  // Rapport dagelijks werk (migration 58)
+  const [kind, setKind]           = useState<RapportKind>('cijfer')
+  const [hasGoals, setHasGoals]   = useState(false)                         // the school uses lesdoelen at all
+  const [goalClasses, setGoalClasses] = useState<{ id: string; name: string }[]>([])  // this semester, visible to me
 
   const isStaff = profile ? STAFF.includes(profile.role) : false
   const isAdmin = profile ? ['admin', 'super_admin'].includes(profile.role) : false
@@ -47,7 +52,7 @@ export default function RapportenPage() {
     if (!profile) return
     loadData()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on the listed deps; the loader is not memoised
-  }, [profile, semester])
+  }, [profile, semester, kind])
 
   async function loadData() {
     setLoading(true); setErr(null); setLoadErr(null)
@@ -70,7 +75,8 @@ export default function RapportenPage() {
     if (!isStaff) {
       // Student: their own cards (RLS returns only published)
       const { data: mine, error: mineErr } = await supabase.from('rapport_cards')
-        .select('id, student_id, status').eq('student_id', profile!.id).eq('school_year_id', yr.id).eq('semester', semester)
+        .select('id, student_id, status, kind').eq('student_id', profile!.id).eq('school_year_id', yr.id).eq('semester', semester)
+        .order('kind')
       if (mineErr) { console.error(mineErr); setLoadErr(mineErr); setLoading(false); return }
       setMyCards(mine ?? [])
       setLoading(false)
@@ -108,18 +114,37 @@ export default function RapportenPage() {
       if (profsErr) { console.error(profsErr); setLoadErr(profsErr); setLoading(false); return }
       studentList = profs ?? []
     }
-    setStudents(studentList)
     setMyClasses(mineOnly)
 
+    // Lesdoelen: does the school use them, and which classes have them this semester?
+    let pupilsWithGoals = new Set<string>()
+    try {
+      const allGoals = await readAll<{ class_id: string; semester: number }>([tid], (ids, from, to) => supabase.from('rapport_goals')
+        .select('class_id, semester').in('tenant_id', ids).order('id').range(from, to))
+      setHasGoals(allGoals.length > 0)
+      const semClassIds = Array.from(new Set(allGoals.filter(g => g.semester === semester).map(g => g.class_id)))
+        .filter(id => !mineOnly || mineOnly.has(id))
+      const cls = await readAll<{ id: string; name: string; school_year_id: string }>(semClassIds, (ids, from, to) => supabase.from('classes')
+        .select('id, name, school_year_id').in('id', ids).order('id').range(from, to))
+      const yearCls = cls.filter(c => c.school_year_id === yr.id).sort((a, b) => a.name.localeCompare(b.name, 'nl', { numeric: true }))
+      setGoalClasses(yearCls)
+      const cs = await readAll<{ student_id: string }>(yearCls.map(c => c.id), (ids, from, to) => supabase.from('class_students')
+        .select('student_id').in('class_id', ids).order('id').range(from, to))
+      pupilsWithGoals = new Set(cs.map(r => r.student_id))
+    } catch (e) { console.error(e); setLoadErr(e); setLoading(false); return }
+    // On "Dagelijks werk" only the pupils who have a subject with lesdoelen.
+    setStudents(kind === 'doelen' ? studentList.filter(s => pupilsWithGoals.has(s.id)) : studentList)
+
     const { data: cardRows, error: cardErr } = await supabase.from('rapport_cards')
-      .select('id, student_id, status, mode').eq('tenant_id', tid).eq('school_year_id', yr.id).eq('semester', semester)
+      .select('id, student_id, status, mode, kind').eq('tenant_id', tid).eq('school_year_id', yr.id).eq('semester', semester)
+      .eq('kind', kind)
     if (cardErr) { console.error(cardErr); setLoadErr(cardErr); setLoading(false); return }
     const map: Record<string, CardRow> = {}
     ;(cardRows ?? []).forEach((c: any) => { map[c.student_id] = c })
     setCards(map)
 
-    // Progress of the mark-mode drafts. Never blocks the page.
-    const markDrafts = (cardRows ?? []).filter((c: any) => c.status === 'draft' && c.mode === 'mark').map((c: any) => c.id as string)
+    // Progress of the mark-mode and dagelijks werk drafts. Never blocks the page.
+    const markDrafts = (cardRows ?? []).filter((c: any) => c.status === 'draft' && (c.mode === 'mark' || c.kind === 'doelen')).map((c: any) => c.id as string)
     setMarkLines([])
     if (markDrafts.length) {
       try {
@@ -159,12 +184,14 @@ export default function RapportenPage() {
     const tid = profile!.tenant_id
     if (!year) throw new Error('geen actief schooljaar')
 
-    // Work the scores out before writing anything.
-    const { level, lines: computed } = await computeRapportLines(studentId, year.id, semester)
+    // Work the scores (or the subjects with lesdoelen) out before writing anything.
+    const { level, lines: computed } = kind === 'doelen'
+      ? await computeDoelenLines(studentId, year.id, semester)
+      : await computeRapportLines(studentId, year.id, semester)
     const lines = computed.map(l => ({ ...l, comment: '' }))
 
     const { data: card, error } = await supabase.from('rapport_cards').insert({
-      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester,
+      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester, kind,
       status: 'draft', level_snapshot: level, generated_by: profile!.id,
     }).select('id').single()
     if (error) throw new Error(`rapport aanmaken mislukt: ${error.message}`)
@@ -197,7 +224,9 @@ export default function RapportenPage() {
   }
 
   async function handleBulk() {
-    if (!confirm(mode === 'mark'
+    if (!confirm(kind === 'doelen'
+      ? 'Rapporten dagelijks werk aanmaken voor alle leerlingen met een vak met lesdoelen? Daarna beoordeelt elke leerkracht de lesdoelen van zijn klas.'
+      : mode === 'mark'
       ? 'Rapporten aanmaken voor alle leerlingen zonder rapport? Daarna kiest elke leerkracht per vak een beoordeling.'
       : 'Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
     // A pupil without classes this year is expected (skipped); anything else is
@@ -224,6 +253,7 @@ export default function RapportenPage() {
   }
 
   async function handlePublishAll() {
+    if (kind === 'doelen') return handlePublishAllDoelen()
     if (drafts.some(s => cards[s.id].mode === 'mark')) return handlePublishAllMarks()
     // Say how many still have an empty score: publishing is when families see it.
     const { data: empty, error: emptyErr } = await getSupabase().from('rapport_lines')
@@ -280,6 +310,30 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
         status: 'published', published_by: profile!.id, published_at: new Date().toISOString(),
       }).eq('id', cards[s.id].id).eq('status', 'draft').select('id')
       if (error) throw new Error(isNotReadyError(error.message) ? 'nog niet klaar (vak zonder beoordeling of commentaar)' : error.message)
+      if (!data?.length) throw new Error('niet toegestaan')
+    })
+  }
+
+  // Dagelijks werk: the database refuses a rapport with a goal without a mark,
+  // an Onvoldoende without a comment or a subject without its general comment.
+  async function handlePublishAllDoelen() {
+    const open = drafts.filter(s => {
+      const p = progress(cards[s.id].id)
+      return p && p.done < p.total
+    }).length
+    if (!confirm(
+      `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} dagelijks werk publiceren? Leerlingen en ouders zien ze dan meteen.` +
+      `\n\nRapporten die nog niet klaar zijn (lesdoel zonder beoordeling, Onvoldoende zonder commentaar of geen algemeen commentaar) blijven concept.` +
+      (open ? `\n\nBij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '')
+    )) return
+    await runBulk('gepubliceerd', drafts, async s => {
+      const { data, error } = await getSupabase().from('rapport_cards').update({
+        status: 'published', published_by: profile!.id, published_at: new Date().toISOString(),
+      }).eq('id', cards[s.id].id).eq('status', 'draft').select('id')
+      if (error) {
+        if (isNotReadyError(error.message)) throw new SkipError('nog niet klaar')
+        throw new Error(error.message)
+      }
       if (!data?.length) throw new Error('niet toegestaan')
     })
   }
@@ -344,14 +398,14 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
           {err && <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{err}</div>}
 
           {!isStaff ? (
-            /* ── Student view: own published rapports ── */
+            /* ── Student view: own published rapports (both kinds) ── */
             myCards.length === 0 ? (
               <div className="card p-8 text-center text-gray-400 text-sm">Nog geen rapport beschikbaar voor semester {semester}.</div>
             ) : (
               <div className="card divide-y divide-border">
                 {myCards.map(c => (
                   <Link key={c.id} href={`/rapporten/${c.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors">
-                    <span className="font-medium text-gray-800">Rapport semester {semester}</span>
+                    <span className="font-medium text-gray-800">{c.kind === 'doelen' ? `Rapport dagelijks werk ${semester}` : `Rapport semester ${semester}`}</span>
                     <span className="flex items-center gap-2">{statusBadge(c.status)}<ChevronRight size={16} className="text-gray-300" /></span>
                   </Link>
                 ))}
@@ -360,7 +414,37 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
           ) : (
             /* ── Staff view: student list + generate/open ── */
             <>
-              {profile!.role === 'admin' && (
+              {(hasGoals || kind === 'doelen') && (
+                <div role="radiogroup" aria-label="Soort rapport" className="inline-flex rounded-lg border border-border overflow-hidden mb-4">
+                  {(['cijfer', 'doelen'] as const).map(k => (
+                    <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={bulkRunning}
+                      onClick={() => { setBulkReport(null); setErr(null); setKind(k) }}
+                      className={`text-sm px-3 py-1.5 ${kind === k ? 'bg-primary-600 text-white font-medium' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
+                      {KIND_LABEL[k]}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {kind === 'doelen' && (
+                <div className="card px-4 py-3 mb-4">
+                  <div className="flex items-center gap-2 text-sm font-medium text-gray-800 mb-1"><ListChecks size={15} className="text-primary-600" /> Beoordelen per lesdoel</div>
+                  {goalClasses.length === 0 ? (
+                    <p className="text-xs text-gray-500">Geen klassen met lesdoelen in semester {semester}. Lesdoelen vul je in op de klaspagina → Lesdoelen.</p>
+                  ) : (
+                    <>
+                      <p className="text-xs text-gray-500 mb-2">Leerkrachten beoordelen per klas: alle leerlingen en lesdoelen in één raster.</p>
+                      <div className="flex flex-wrap gap-2">
+                        {goalClasses.map(c => (
+                          <Link key={c.id} href={`/klassen/${c.id}/lesdoelen`} className="btn-secondary text-xs">{c.name}</Link>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {profile!.role === 'admin' && kind === 'cijfer' && (
                 <div className="card px-4 py-3 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
                   <span className="text-sm font-medium text-gray-800">Op het rapport</span>
                   <div role="radiogroup" aria-label="Wat staat er op het rapport" className="inline-flex rounded-lg border border-border overflow-hidden">
@@ -390,10 +474,10 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                   )}
                   {!bulkRunning && students.some(s => !cards[s.id]) && (
                     <button onClick={handleBulk} className="btn-secondary text-sm flex items-center gap-1.5">
-                      <Sparkles size={14} /> Genereer voor alle leerlingen zonder rapport
+                      <Sparkles size={14} /> {kind === 'doelen' ? 'Maak rapport dagelijks werk voor alle leerlingen' : 'Genereer voor alle leerlingen zonder rapport'}
                     </button>
                   )}
-                  {!bulkRunning && drafts.length > 0 && (
+                  {!bulkRunning && drafts.length > 0 && kind === 'cijfer' && (
                     <button onClick={handleRecalcAll} className="btn-secondary text-sm flex items-center gap-1.5"
                       title="Haal de scores van alle concepten opnieuw uit de puntenlijst">
                       <RefreshCw size={14} /> Scores bijwerken ({drafts.length})
@@ -405,7 +489,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                     </button>
                   )}
                   {!bulkRunning && Object.keys(cards).length > 0 && (
-                    <a href={`/afdrukken/rapporten?semester=${semester}`} target="_blank" rel="noopener"
+                    <a href={`/afdrukken/rapporten?semester=${semester}&kind=${kind}`} target="_blank" rel="noopener"
                       className="btn-secondary text-sm flex items-center gap-1.5">
                       <Printer size={14} /> Afdrukken
                     </a>

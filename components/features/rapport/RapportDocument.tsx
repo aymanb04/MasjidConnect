@@ -20,6 +20,14 @@ export interface RapportDocLine {
   mark?: string | null         // mark mode only (lib/rapport-marks)
 }
 
+// Rapport dagelijks werk (migration 58): per subject its lesdoelen, each with a
+// mark and an optional extra comment, then the subject's general comment.
+export interface RapportDocGoalSubject {
+  subjectNl: string
+  comment: string
+  goals: { text: string; mark: string | null; comment: string }[]
+}
+
 export interface RapportDocProps {
   schoolName: string
   schoolLines: string[]        // address / city / email lines under the name
@@ -31,6 +39,8 @@ export interface RapportDocProps {
   semester: 1 | 2
   mode?: RapportMode           // what the result cell shows; default 'score'
   lines: RapportDocLine[]
+  kind?: 'cijfer' | 'doelen'   // default 'cijfer'
+  goalSubjects?: RapportDocGoalSubject[]   // kind 'doelen' only
 }
 
 // Known subjects → Arabic label, printed above the Dutch name. Anything else
@@ -63,6 +73,7 @@ function fmtResult(n: number | null): string {
 
 export default function RapportDocument({
   schoolName, schoolLines, logoUrl, logoBg, studentName, level, schoolYearName, semester, mode = 'score', lines,
+  kind = 'cijfer', goalSubjects = [],
 }: RapportDocProps) {
   return (
     <>
@@ -102,6 +113,16 @@ export default function RapportDocument({
         .rapport-doc .rp-result.rp-mark{ font-size:14px; line-height:1.3; }
         .rapport-doc .rp-result.rp-mark .rp-ar{ font-size:16px; }
         .rapport-doc .rp-comment{ background:var(--comment-bg); text-align:start; unicode-bidi:plaintext; border-radius:6px; font-size:13px; color:#374151; min-height:44px; }
+        .rapport-doc .rp-goal-subject{ margin:4px 0 16px; }
+        .rapport-doc .rp-goal-subject .rp-subject{ display:inline-block; width:auto; min-width:26%; padding:8px 18px; }
+        .rapport-doc .rp-goals th{ font-size:12px; }
+        .rapport-doc .rp-goals td{ padding:7px 10px; font-size:12.5px; }
+        .rapport-doc .rp-goal-text{ background:#f7f8f5; border-radius:6px; text-align:start; unicode-bidi:plaintext; width:44%; }
+        .rapport-doc .rp-goal-mark{ background:var(--result-bg); border-radius:6px; text-align:center; width:15%; font-weight:700; line-height:1.25; }
+        .rapport-doc .rp-goal-mark .rp-ar{ font-size:14px; }
+        .rapport-doc .rp-goal-general{ margin-top:2px; }
+        .rapport-doc .rp-goal-general .rp-lab{ margin:0 2px 4px; }
+        .rapport-doc .rp-goal-general .rp-comment{ padding:10px 12px; }
         .rapport-doc .rp-signs{ display:grid; grid-template-columns:repeat(3,1fr); gap:20px; margin-top:56px; text-align:center; font-size:13px; color:var(--muted); }
         .rapport-doc .rp-signs .rp-slot{ border-top:1px solid var(--ink); padding-top:8px; }
         .rapport-doc .rp-signs small, .rapport-doc .rp-school small{ color:var(--muted); }
@@ -125,7 +146,9 @@ export default function RapportDocument({
         <div className="rp-meta">
           <div>
             <div className="rp-lab">العام الدراسيّ / Schooljaar</div>
-            <div className="rp-val"><span dir="ltr">{schoolYearName}</span><br /><small>تقرير الفصل {semester} / Rapport semester {semester}</small></div>
+            <div className="rp-val"><span dir="ltr">{schoolYearName}</span><br /><small>{kind === 'doelen'
+              ? <>تقرير العمل اليومي {semester} / Rapport dagelijks werk {semester}</>
+              : <>تقرير الفصل {semester} / Rapport semester {semester}</>}</small></div>
           </div>
           <div>
             <div className="rp-lab">المستوى / Niveau</div>
@@ -137,6 +160,42 @@ export default function RapportDocument({
           </div>
         </div>
 
+        {kind === 'doelen' ? goalSubjects.map((sub, i) => {
+          const ar = arabicFor(sub.subjectNl)
+          return (
+            <div key={i} className="rp-goal-subject">
+              <div className="rp-subject">
+                {ar && <div className="rp-ar">{ar}</div>}
+                <div className="rp-nl2" dir="auto">{sub.subjectNl}</div>
+              </div>
+              <table className="rp-goals">
+                <thead>
+                  <tr>
+                    <th>الأهداف التعليمية<span className="rp-nl">Lesdoel</span></th>
+                    <th>التقييم<span className="rp-nl">Beoordeling</span></th>
+                    <th>ملاحظات إضافية<span className="rp-nl">Extra commentaar leerkracht</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sub.goals.map((g, j) => {
+                    const m = markLabel(g.mark)
+                    return (
+                      <tr key={j}>
+                        <td className="rp-goal-text">{g.text}</td>
+                        <td className="rp-goal-mark">{m ? <><div className="rp-ar">{m.ar}</div><div>{m.nl}</div></> : null}</td>
+                        <td className="rp-comment">{g.comment}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              <div className="rp-goal-general">
+                <div className="rp-lab">ملاحظات المعلّم(ة) / Commentaar vakleerkracht</div>
+                <div className="rp-comment">{sub.comment}</div>
+              </div>
+            </div>
+          )
+        }) : (
         <table>
           <thead>
             <tr>
@@ -167,6 +226,7 @@ export default function RapportDocument({
             })}
           </tbody>
         </table>
+        )}
 
         <div className="rp-signs">
           <div className="rp-slot">إمضاء منسّق التّعليم<br /><small>Handtekening coördinator</small></div>

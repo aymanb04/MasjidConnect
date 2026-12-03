@@ -7,7 +7,7 @@ import { useProfile } from '@/lib/hooks/useProfile'
 import { withContacts } from '@/lib/profile-contacts'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { getDeadlineLabel, getSubmissionStatusBadge, isHandedInViaApp } from '@/lib/utils'
-import { ArrowLeft, FileText, BookOpen, Users, Plus, Clock, GraduationCap, Mail, BarChart2, X, Loader2, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, FileText, BookOpen, Users, Plus, Clock, GraduationCap, Mail, BarChart2, X, Loader2, SlidersHorizontal, ListChecks } from 'lucide-react'
 import Link from 'next/link'
 import { ClassLessonTimes } from '@/components/features/classes/LessonTimes'
 
@@ -156,17 +156,17 @@ export default function KlasDetailPage() {
         <Link href="/klassen" className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-4 transition-colors">
           <ArrowLeft size={15} /> Terug naar klassen
         </Link>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-xl" style={{ backgroundColor: klas.color }}>
             {klas.name[0]}
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-[160px]">
             <h1 className="page-title">{klas.name}</h1>
             <p className="page-subtitle">
               {[klas.groups?.name, klas.school_years?.name, klas.description].filter(Boolean).join(' · ')}
             </p>
           </div>
-          <div className="flex gap-2 flex-shrink-0">
+          <div className="flex flex-wrap gap-2">
             {isTeacher && (
               <Link href={`/klassen/${klasId}/scores`} className="btn-secondary text-xs py-1.5 px-3">
                 <BarChart2 size={13}/> Puntenlijst
@@ -175,6 +175,11 @@ export default function KlasDetailPage() {
             {isTeacher && (
               <Link href={`/klassen/${klasId}/puntenverdeling`} className="btn-secondary text-xs py-1.5 px-3">
                 <SlidersHorizontal size={13}/> Puntenverdeling
+              </Link>
+            )}
+            {isTeacher && (
+              <Link href={`/klassen/${klasId}/lesdoelen`} className="btn-secondary text-xs py-1.5 px-3">
+                <ListChecks size={13}/> Lesdoelen
               </Link>
             )}
             {profile?.role === 'student' && (

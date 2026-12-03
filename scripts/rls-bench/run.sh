@@ -149,6 +149,16 @@ chart56=$(echo "SELECT (SELECT count(*) FROM fee_payments WHERE family_id IS NOT
 if [ "$before56" = "$after56" ] && [ "$before56" -gt 0 ] && [ "$chart56" = "0/true/true" ]; then
   echo "PASS  56 keeps all $after56 lidgeld payments, removes chart payments and both pay tables"; ok56=1
 else echo "FAIL  56: lidgeld $before56 -> $after56, chart/staff_pay gone/payroll gone = $chart56"; ok56=0; fi
+echo "── lesdoelen (58)"
+doelen=$(q < scripts/rls-bench/51_lesdoelen.sql) || { echo "FAIL  51_lesdoelen.sql"; exit 1; }
+echo "$doelen"
+# 58_rollback must load and keep every score rapport; then 58 goes back on.
+cards58=$(echo "SELECT count(*) FROM rapport_cards WHERE kind = 'cijfer'" | q)
+q < supabase/58_rollback.sql >/dev/null || { echo "FAIL  58_rollback.sql"; exit 1; }
+after58=$(echo "SELECT count(*) || '/' || (to_regclass('public.rapport_goals') IS NULL)::text FROM rapport_cards" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/58_rapport_lesdoelen.sql ) | q >/dev/null || { echo "FAIL  re-applying 58"; exit 1; }
+if [ "$after58" = "$cards58/true" ]; then echo "PASS  58_rollback keeps all $cards58 score rapports and removes the goal tables"; ok58=1
+else echo "FAIL  58_rollback: score rapports $cards58 -> $after58"; ok58=0; fi
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -203,6 +213,9 @@ echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed no
 [ "$ok56" = "1" ]          || { echo "FAIL  migration 56 checks (above)"; fail=1; }
 echo "$ouder" | grep -q "^FAIL" && { echo "FAIL  oudercontact checks (above)"; fail=1; }
 echo "$ouder" | grep -q "^PASS" || { echo "FAIL  oudercontact checks printed nothing"; fail=1; }
+echo "$doelen" | grep -q "^FAIL" && { echo "FAIL  lesdoelen checks (above)"; fail=1; }
+echo "$doelen" | grep -q "^PASS" || { echo "FAIL  lesdoelen checks printed nothing"; fail=1; }
+[ "$ok58" = "1" ]          || { echo "FAIL  migration 58 rollback check (above)"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
 [ "$walls" = "$tables" ]   || { echo "FAIL  $walls walls for $tables tables"; fail=1; }
