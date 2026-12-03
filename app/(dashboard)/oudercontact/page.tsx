@@ -294,15 +294,18 @@ function StaffView({ profile }: { profile: any }) {
   const teacherName = teachers.find(t => t.id === teacherId)?.name ?? ''
 
   return (
-    <div className="animate-slide-up max-w-4xl oc-print">
-      <style>{`@media print { aside, .no-print, [data-feedback] { display:none !important } .oc-print { max-width:none } }`}</style>
+    <div className="animate-slide-up max-w-4xl">
       <div className="page-header flex flex-wrap items-start justify-between gap-3 mb-6">
         <div>
           <h1 className="page-title">Oudercontact</h1>
           <p className="page-subtitle">Momenten aanmaken en zien wie al gekozen heeft</p>
         </div>
         <div className="flex gap-2 no-print">
-          {day && <button onClick={() => window.print()} className="btn-secondary text-sm"><Printer size={14} /> Afdrukken</button>}
+          {/* Its own page, outside the dashboard: printing in here cut the list off after page 1. */}
+          {day && (
+            <a href={`/afdrukken/oudercontact?teacher=${teacherId}&day=${day}`} target="_blank" rel="noopener"
+              className="btn-secondary text-sm"><Printer size={14} /> Afdrukken</a>
+          )}
           {!showForm && teacherId && (
             <button onClick={() => { setMsg(null); setShowForm(true) }} className="btn-primary text-sm"><Plus size={14} /> Momenten aanmaken</button>
           )}
@@ -375,7 +378,6 @@ function StaffView({ profile }: { profile: any }) {
             ))}
           </div>
 
-          <h2 className="hidden print:block text-lg font-semibold mb-2">Oudercontact {teacherName} — {day && dayLabel(day)}</h2>
           <p className="text-sm text-gray-600 mb-4">
             <b>{counts.booked}</b> ingeschreven · <b>{counts.skip}</b> niet nodig · <b>{pupils.length - counts.booked - counts.skip}</b> nog niet
             {' '}<span className="text-gray-400">({freeSlots.length} van {daySlots.length} momenten vrij)</span>
