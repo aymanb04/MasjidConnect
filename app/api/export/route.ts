@@ -71,7 +71,12 @@ async function exportUser(userId: string) {
     // Erased by their own code in lib/gdpr-erasure.ts, because they point at files.
     put('student_documents',   await fetchAll('student_documents', 'student_id', userId))
     const cards = (data.rapport_cards as any[] | undefined) ?? []
-    if (cards.length) put('rapport_lines', await fetchAll('rapport_lines', 'rapport_card_id', cards.map(c => c.id)))
+    if (cards.length) {
+        const lines = await fetchAll('rapport_lines', 'rapport_card_id', cards.map(c => c.id))
+        put('rapport_lines', lines)
+        // Dagelijks werk (migration 58): the mark and comment per lesdoel.
+        if (lines.length) put('rapport_goal_marks', await fetchAll('rapport_goal_marks', 'rapport_line_id', lines.map(l => l.id)))
+    }
 
     // Submissions and the feedback on them: the pupil's own work.
     const subs = await fetchAll('submissions', 'student_id', userId)
@@ -132,6 +137,7 @@ const TENANT_TABLES: { table: string; orderBy?: string; select?: string }[] = [
     { table: 'tenant_documents' }, { table: 'tenant_document_acks' },
     { table: 'fee_config' }, { table: 'fee_payments' }, { table: 'payments' },
     { table: 'grade_categories' }, { table: 'student_goals' }, { table: 'rapport_cards' },
+    { table: 'rapport_goals' }, { table: 'rapport_goal_marks' },
     { table: 'calendar_events' }, { table: 'class_sessions' }, { table: 'oudercontact_slots' }, { table: 'oudercontact_skips' },
     { table: 'feedback' }, { table: 'audit_logs' },
     // The token is a live credential for an invitation not yet accepted.

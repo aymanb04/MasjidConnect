@@ -14,14 +14,16 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import RapportDocument from '@/components/features/rapport/RapportDocument'
 import type { RapportMode } from '@/lib/rapport-marks'
+import { loadGoals, loadGoalMarks, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
 import { Printer, Loader2 } from 'lucide-react'
 
 type Card = {
   id: string; student_id: string; school_year_id: string; tenant_id: string
   semester: 1 | 2; status: 'draft' | 'published'; level_snapshot: string | null
   mode: RapportMode
+  kind: RapportKind
 }
-type Line = { rapport_card_id: string; subject_snapshot: string | null; result: number | null; comment: string | null; mark: string | null }
+type Line = { id: string; rapport_card_id: string; class_id: string; subject_snapshot: string | null; result: number | null; comment: string | null; mark: string | null }
 
 const STAFF = ['admin', 'super_admin', 'teacher', 'leerlingenbegeleiding']
 
@@ -45,6 +47,8 @@ export default function RapportenAfdrukkenPage() {
   const [names, setNames]     = useState<Record<string, { first_name: string; last_name: string }>>({})
   const [tenant, setTenant]   = useState<any>(null)
   const [years, setYears]     = useState<Record<string, string>>({})
+  const [goals, setGoals]     = useState<Goal[]>([])
+  const [goalMarks, setGoalMarks] = useState<GoalMark[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr]         = useState<string | null>(null)
   const [group, setGroup]     = useState('')               // '' = all groups
@@ -71,9 +75,10 @@ export default function RapportenAfdrukkenPage() {
     const params = new URLSearchParams(window.location.search)
     const ids = (params.get('ids') ?? '').split(',').filter(Boolean)
     const semester = Number(params.get('semester'))
+    const kind: RapportKind = params.get('kind') === 'doelen' ? 'doelen' : 'cijfer'
 
     let list: Card[] = []
-    const cols = 'id, student_id, school_year_id, tenant_id, semester, status, level_snapshot, mode'
+    const cols = 'id, student_id, school_year_id, tenant_id, semester, status, level_snapshot, mode, kind'
     if (ids.length) {
       // RLS: a pupil gets their own card only once it is published.
       list = await inChunks<Card>(ids, c => supabase.from('rapport_cards').select(cols).in('id', c))
@@ -83,7 +88,7 @@ export default function RapportenAfdrukkenPage() {
       if (yErr) throw yErr
       if (yr) {
         const { data, error } = await supabase.from('rapport_cards').select(cols)
-          .eq('tenant_id', profile!.tenant_id).eq('school_year_id', yr.id).eq('semester', semester)
+          .eq('tenant_id', profile!.tenant_id).eq('school_year_id', yr.id).eq('semester', semester).eq('kind', kind)
         if (error) throw error
         list = (data ?? []) as Card[]
       }
@@ -92,7 +97,7 @@ export default function RapportenAfdrukkenPage() {
     const cardIds = list.map(c => c.id)
     const [ln, ppl] = await Promise.all([
       inChunks<Line>(cardIds, c => supabase.from('rapport_lines')
-        .select('rapport_card_id, subject_snapshot, result, comment, mark').in('rapport_card_id', c)),
+        .select('id, rapport_card_id, class_id, subject_snapshot, result, comment, mark').in('rapport_card_id', c)),
       inChunks<any>(Array.from(new Set(list.map(c => c.student_id))), c => supabase.from('profiles')
         .select('id, first_name, last_name').in('id', c)),
     ])
@@ -103,6 +108,19 @@ export default function RapportenAfdrukkenPage() {
     ])
     // Caught by the caller: better no print than report cards without the school's name.
     if (tnErr || yrsErr) throw tnErr || yrsErr
+
+    // Dagelijks werk: the goals (drafts show them as they are now) and the marks.
+    const doelenCards = new Set(list.filter(c => c.kind === 'doelen').map(c => c.id))
+    if (doelenCards.size) {
+      const dl = ln.filter(l => doelenCards.has(l.rapport_card_id))
+      const sems = Array.from(new Set(list.filter(c => c.kind === 'doelen').map(c => c.semester)))
+      const classIds = Array.from(new Set(dl.map(l => l.class_id)))
+      const [g, m] = await Promise.all([
+        Promise.all(sems.map(s => loadGoals(classIds, s))).then(x => x.flat()),
+        loadGoalMarks(dl.map(l => l.id)),
+      ])
+      setGoals(g); setGoalMarks(m)
+    }
 
     setCards(list)
     setLines(ln)
@@ -200,6 +218,15 @@ export default function RapportenAfdrukkenPage() {
               .filter(l => l.rapport_card_id === c.id)
               .sort((a, b) => (a.subject_snapshot ?? '').localeCompare(b.subject_snapshot ?? '', 'nl'))
               .map(l => ({ subjectNl: l.subject_snapshot ?? '', result: l.result, comment: l.comment ?? '', mark: l.mark }))}
+            kind={c.kind}
+            goalSubjects={c.kind === 'doelen' ? lines
+              .filter(l => l.rapport_card_id === c.id)
+              .sort((a, b) => (a.subject_snapshot ?? '').localeCompare(b.subject_snapshot ?? '', 'nl'))
+              .map(l => ({
+                subjectNl: l.subject_snapshot ?? '', comment: l.comment ?? '',
+                goals: goalsForLine(c.status, goals.filter(g => g.class_id === l.class_id && g.semester === c.semester),
+                                    goalMarks.filter(m => m.rapport_line_id === l.id)),
+              })) : []}
           />
         )
       })}

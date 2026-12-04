@@ -34,7 +34,7 @@ DECLARE
   t uuid; y uuid; g uuid; c uuid;
   adm uuid; tch uuid; lb uuid; stu uuid; stu2 uuid;
   a uuid; sub uuid; ses uuid; ct uuid; lm uuid; slot uuid; rc uuid; cat uuid;
-  fam uuid; doc uuid; tmp uuid;
+  fam uuid; doc uuid; tmp uuid; gl uuid; dc uuid; dl uuid;
 BEGIN
   INSERT INTO tenants (name, slug) VALUES ('School ' || s, 'bench-' || lower(s)) RETURNING id INTO t;
   PERFORM bench.reg('tenants', t, s);
@@ -93,6 +93,13 @@ BEGIN
   INSERT INTO rapport_cards (tenant_id, student_id, school_year_id, semester) VALUES (t, stu, y, 1) RETURNING id INTO rc;
   PERFORM bench.reg('rapport_cards', rc, s);
   INSERT INTO rapport_lines (rapport_card_id, class_id) VALUES (rc, c) RETURNING id INTO tmp; PERFORM bench.reg('rapport_lines', tmp, s);
+  -- 58: a goal, and a mark on a dagelijks werk card (the card and its line are
+  -- not registered: other checks take "the" card / line of a school with LIMIT 1).
+  INSERT INTO rapport_goals (tenant_id, class_id, semester, position, text) VALUES (t, c, 1, 1, 'Kent de letters') RETURNING id INTO gl;
+  PERFORM bench.reg('rapport_goals', gl, s);
+  INSERT INTO rapport_cards (tenant_id, student_id, school_year_id, semester, kind) VALUES (t, stu, y, 1, 'doelen') RETURNING id INTO dc;
+  INSERT INTO rapport_lines (rapport_card_id, class_id) VALUES (dc, c) RETURNING id INTO dl;
+  INSERT INTO rapport_goal_marks (rapport_line_id, goal_id, mark) VALUES (dl, gl, 'goed') RETURNING id INTO tmp; PERFORM bench.reg('rapport_goal_marks', tmp, s);
 
   INSERT INTO announcements (tenant_id, created_by, title, content, audience, is_published) VALUES (t, adm, 'Welkom', 'Hallo', 'school', true) RETURNING id INTO tmp; PERFORM bench.reg('announcements', tmp, s);
   INSERT INTO calendar_events (tenant_id, title, starts_on, ends_on) VALUES (t, 'Uitstap', '2026-12-12', '2026-12-12') RETURNING id INTO tmp; PERFORM bench.reg('calendar_events', tmp, s);

@@ -33,6 +33,9 @@ INSERT INTO bench.pointer VALUES
   ('module_documents', 'module_id'), ('submission_feedback', 'submission_id'),
   ('submission_files', 'submission_id')
 ON CONFLICT DO NOTHING;
+-- rapport_goal_marks takes its tenant_id from its line (58's trigger), so
+-- re-pointing tenant_id changes nothing; the real attack moves it to B's line.
+UPDATE bench.pointer SET col = 'rapport_line_id' WHERE tbl = 'rapport_goal_marks';
 
 CREATE OR REPLACE FUNCTION bench.become(p uuid) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN

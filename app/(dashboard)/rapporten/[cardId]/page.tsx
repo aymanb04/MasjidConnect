@@ -11,6 +11,7 @@ import { ScrollX } from '@/components/ui/ScrollX'
 import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw, CircleCheck } from 'lucide-react'
 import { recalculateCard, findMissingParts, type MissingParts } from '@/lib/rapport'
 import { MARKS, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
+import { loadGoals, loadGoalMarks, goalLineProblem, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
 
 type Line = {
   id: string; class_id: string; subject_snapshot: string | null
@@ -21,6 +22,7 @@ type Card = {
   id: string; tenant_id: string; student_id: string; school_year_id: string
   semester: 1 | 2; status: 'draft' | 'published'; level_snapshot: string | null
   mode: RapportMode
+  kind: RapportKind
 }
 
 export default function RapportCardPage() {
@@ -42,6 +44,9 @@ export default function RapportCardPage() {
   // Per class: puntenverdeling parts with no data yet (staff only, drafts only).
   const [missing, setMissing] = useState<Map<string, MissingParts>>(new Map())
   const [missingErr, setMissingErr] = useState(false)
+  // Dagelijks werk (migration 58): the classes' goals and the marks per line.
+  const [goals, setGoals] = useState<Goal[]>([])
+  const [goalMarks, setGoalMarks] = useState<GoalMark[]>([])
 
   const isAdmin = profile ? ['admin', 'super_admin'].includes(profile.role) : false
   const isOwner = profile && card ? card.student_id === profile.id : false
@@ -58,7 +63,7 @@ export default function RapportCardPage() {
     const supabase = getSupabase()
 
     const { data: c, error: cErr } = await supabase.from('rapport_cards')
-      .select('id, tenant_id, student_id, school_year_id, semester, status, level_snapshot, mode')
+      .select('id, tenant_id, student_id, school_year_id, semester, status, level_snapshot, mode, kind')
       .eq('id', cardId).maybeSingle()
     if (cErr) { console.error(cErr); setLoadErr(cErr); setLoading(false); return }
     if (!c) { setNotFound(true); setLoading(false); return }
@@ -79,6 +84,17 @@ export default function RapportCardPage() {
     setTenant(tn ?? null)
     setYearName(yr?.name ?? '')
 
+    if (c.kind === 'doelen') {
+      try {
+        // A pupil can't read the goal list; a published card prints the marks' own copy.
+        const [g, m] = await Promise.all([
+          loadGoals((ln ?? []).map((l: any) => l.class_id), c.semester),
+          loadGoalMarks((ln ?? []).map((l: any) => l.id)),
+        ])
+        setGoals(g); setGoalMarks(m)
+      } catch (e) { console.error(e); setLoadErr(e); setLoading(false); return }
+    }
+
     // Which subjects may this caller edit?
     let mine = new Set<string>()
     if (['admin', 'super_admin'].includes(profile!.role)) {
@@ -97,7 +113,7 @@ export default function RapportCardPage() {
     // Only for the subjects this person may edit: a teacher can't read the scores
     // of a colleague's class, so those would look "missing". Never blocks the page.
     setMissing(new Map()); setMissingErr(false)
-    if (c.status === 'draft' && mine.size) {
+    if (c.status === 'draft' && mine.size && c.kind !== 'doelen') {
       try {
         const found = await findMissingParts([{ id: c.id, student_id: c.student_id, semester: c.semester }], mine)
         setMissing(found.get(c.id) ?? new Map())
@@ -114,6 +130,10 @@ export default function RapportCardPage() {
     (isAdmin || editable.has(l.class_id)) && card?.status === 'draft'
 
   const markMode = card?.mode === 'mark'
+  const doelen = card?.kind === 'doelen'
+  const goalsOf = (l: Line) => goals.filter(g => g.class_id === l.class_id)
+  const marksOf = (l: Line) => goalMarks.filter(m => m.rapport_line_id === l.id)
+  const doelenProblem = (l: Line) => goalLineProblem(goalsOf(l), marksOf(l), l.comment)
 
   // Changing a closed subject reopens it: it has to be closed again, so the
   // comment rule is checked again (the database refuses the old state anyway).
@@ -196,7 +216,14 @@ export default function RapportCardPage() {
     if (!card) return
     const next = card.status === 'draft' ? 'published' : 'draft'
     // Publishing is when the family sees it: say what is still empty or incomplete.
-    if (next === 'published' && markMode) {
+    if (next === 'published' && doelen) {
+      const problems = lines.map(l => ({ l, why: doelenProblem(l) })).filter(p => p.why)
+      if (problems.length) {
+        setSaveMsg({ kind: 'err', text: `Nog niet klaar om te publiceren: ${problems.map(p => `${p.l.subject_snapshot} (${p.why})`).join('; ')}.` })
+        return
+      }
+      if (!confirm('Dit rapport dagelijks werk publiceren? De leerling en de ouders zien het dan meteen.')) return
+    } else if (next === 'published' && markMode) {
       // Hard rule (also in the database): every subject a mark, and a comment
       // with Voldoende/Onvoldoende.
       const problems = lines.map(l => ({ l, why: lineProblem(l) })).filter(p => p.why)
@@ -233,7 +260,9 @@ export default function RapportCardPage() {
       setSaveMsg({
         kind: 'err',
         text: next === 'published' && isNotReadyError(error.message)
-          ? 'Publiceren kan nog niet: een vak heeft geen beoordeling of mist verplicht commentaar. Sla je wijzigingen eerst op.'
+          ? (doelen
+            ? 'Publiceren kan nog niet: een lesdoel heeft geen beoordeling, een Onvoldoende mist commentaar of een vak mist het algemeen commentaar.'
+            : 'Publiceren kan nog niet: een vak heeft geen beoordeling of mist verplicht commentaar. Sla je wijzigingen eerst op.')
           : next === 'published'
           ? 'Publiceren mislukt. Het rapport is NIET zichtbaar voor de leerling.'
           : 'Terugzetten naar concept mislukt.',
@@ -276,7 +305,11 @@ export default function RapportCardPage() {
   const docLines = lines.map(l => ({
     subjectNl: l.subject_snapshot ?? '', result: l.result ?? null, comment: l.comment ?? '', mark: l.mark,
   }))
-  const showEditor = !isOwner && (isAdmin || editable.size > 0)
+  const showEditor = !isOwner && (isAdmin || editable.size > 0) && !doelen
+  const goalSubjects = doelen && card ? lines.map(l => ({
+    subjectNl: l.subject_snapshot ?? '', comment: l.comment ?? '',
+    goals: goalsForLine(card.status, goalsOf(l), marksOf(l)),
+  })) : []
 
   return (
     <div className="animate-slide-up">
@@ -286,7 +319,7 @@ export default function RapportCardPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{studentName}</h1>
-            <p className="page-subtitle">Rapport semester {card.semester} · {yearName}</p>
+            <p className="page-subtitle">{doelen ? 'Rapport dagelijks werk' : 'Rapport semester'} {card.semester} · {yearName}</p>
           </div>
           <div className="flex items-center gap-2">
             {card.status === 'published'
@@ -304,6 +337,41 @@ export default function RapportCardPage() {
           </div>
         </div>
       </div>
+
+      {/* dagelijks werk: marked per class, on the class's Lesdoelen page */}
+      {doelen && !isOwner && (
+        <div className="card mb-6 no-print">
+          <div className="px-4 py-3 border-b border-border bg-gray-50/60">
+            <h2 className="font-semibold text-sm text-gray-800">Lesdoelen per vak</h2>
+          </div>
+          {saveMsg && (
+            <div role="status" className={`px-4 py-2.5 text-sm border-b border-border ${saveMsg.kind === 'ok' ? 'bg-primary-50 text-primary-700' : 'bg-red-50 text-red-600'}`}>
+              {saveMsg.text}
+            </div>
+          )}
+          <div className="divide-y divide-border">
+            {lines.map(l => {
+              const why = card.status === 'draft' ? doelenProblem(l) : null
+              return (
+                <div key={l.id} className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <div className="font-medium text-sm text-gray-800">{l.subject_snapshot}</div>
+                    <div className={`text-xs ${card.status === 'published' ? 'text-gray-500' : l.done_at ? 'text-green-700' : why ? 'text-gray-500' : 'text-green-700'}`}>
+                      {card.status === 'published' ? 'Gepubliceerd' : l.done_at ? 'Afgerond door de leerkracht' : why ? `Nog niet klaar: ${why}` : 'Klaar om af te ronden'}
+                    </div>
+                  </div>
+                  {(isAdmin || editable.has(l.class_id) || profile?.role === 'leerlingenbegeleiding') && (
+                    <Link href={`/klassen/${l.class_id}/lesdoelen`} className="btn-secondary text-xs">
+                      {card.status === 'draft' && (isAdmin || editable.has(l.class_id)) ? 'Beoordelen' : 'Bekijken'}
+                    </Link>
+                  )}
+                </div>
+              )
+            })}
+            {lines.length === 0 && <div className="px-4 py-6 text-center text-gray-400 text-sm">Geen vakken met lesdoelen op dit rapport.</div>}
+          </div>
+        </div>
+      )}
 
       {/* editor (staff) */}
       {showEditor && (
@@ -391,6 +459,8 @@ export default function RapportCardPage() {
           semester={card.semester}
           mode={card.mode}
           lines={docLines}
+          kind={card.kind}
+          goalSubjects={goalSubjects}
         />
       </ScrollX>
     </div>
