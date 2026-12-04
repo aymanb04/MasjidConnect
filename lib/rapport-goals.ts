@@ -2,10 +2,11 @@
 // one of the four marks per goal on a pupil's rapport. The one place the rules
 // live on the app side; the database holds the same rules (58): a goal without
 // a mark, an Onvoldoende without a comment, or a subject without its general
-// comment blocks "Afronden" and publishing.
+// comment blocks "Afronden" and publishing. The rapports themselves are made by
+// the database (59: rapport_doelen_ensure), never by the browser.
 
 import { getSupabase } from '@/lib/supabase/singleton'
-import { readAll, pupilClassesAndLevel, SkipError } from '@/lib/rapport'
+import { readAll } from '@/lib/rapport'
 import type { MarkKey } from '@/lib/rapport-marks'
 
 export type RapportKind = 'cijfer' | 'doelen'
@@ -88,20 +89,4 @@ export function parseGoalList(text: string): string[] {
     .map(l => l.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim())
     .filter(Boolean)
     .map(l => l.slice(0, 300))
-}
-
-/**
- * The subjects on a pupil's dagelijks werk rapport: their classes this year
- * that have lesdoelen in this semester. Throws SkipError when there are none.
- */
-export async function computeDoelenLines(
-  studentId: string, yearId: string, semester: 1 | 2,
-): Promise<{ level: string; lines: { class_id: string; subject_snapshot: string; result: null }[] }> {
-  const { level, classes } = await pupilClassesAndLevel(studentId, yearId)
-  const goals = await loadGoals(classes.map(c => c.id), semester)
-  const withGoals = new Set(goals.map(g => g.class_id))
-  const lines = classes.filter(c => withGoals.has(c.id))
-    .map(c => ({ class_id: c.id, subject_snapshot: c.name, result: null }))
-  if (!lines.length) throw new SkipError('heeft geen vak met lesdoelen')
-  return { level, lines }
 }

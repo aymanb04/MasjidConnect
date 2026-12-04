@@ -5,10 +5,12 @@
 // goals each semester, and per pupil and goal Uitstekend / Goed / Voldoende /
 // Onvoldoende, a comment with every Onvoldoende and one general comment.
 //
-// Top: the goals (admin or a teacher of this class). Bottom: a grid of pupils
-// x goals for the dagelijks werk rapports the admin has made. A tap on a box
-// selects it, the next taps cycle the mark; "Rest: Goed" fills a goal's empty
-// boxes so a teacher only fixes the exceptions.
+// Top: the goals (admin or a teacher of this class). Bottom: every pupil of
+// the class. Opening the page makes the dagelijks werk rapports that are
+// missing (migration 59), so there is no "generate" step for anyone.
+// Two ways to mark: "Per leerling" (one pupil at a time, then Afronden en
+// volgende) and "Overzicht" (a grid of pupils x goals; a tap selects a box,
+// the next taps cycle the mark; "Rest: Goed" fills a goal's empty boxes).
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
@@ -23,7 +25,7 @@ import {
   loadGoals, loadGoalMarks, goalLineProblem, goalNeedsComment, parseGoalList,
   type Goal, type GoalMark,
 } from '@/lib/rapport-goals'
-import { ArrowLeft, Plus, Trash2, ChevronUp, ChevronDown, Pencil, Check, X, Loader2, ClipboardPaste, Copy, CircleCheck } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Pencil, Check, X, Loader2, ClipboardPaste, Copy, CircleCheck } from 'lucide-react'
 
 type Line = { id: string; rapport_card_id: string; comment: string | null; done_at: string | null }
 type Card = { id: string; student_id: string; status: 'draft' | 'published' }
@@ -67,7 +69,11 @@ export default function LesdoelenPage() {
   const [editId, setEditId]     = useState<string | null>(null)
   const [editText, setEditText] = useState('')
 
-  // grid
+  // marking
+  const [view, setView] = useState<'leerling' | 'raster'>('leerling')
+  const [cur, setCur]   = useState<string | null>(null)                         // line id, "Per leerling"
+  const [goalDrafts, setGoalDrafts] = useState<Record<string, string>>({})    // unsaved goal comments, "line:goal"
+  const [openComment, setOpenComment] = useState<Set<string>>(new Set())
   const [sel, setSel] = useState<{ lineId: string; goalId: string } | null>(null)
   const [comments, setComments] = useState<Record<string, string>>({})   // unsaved general comments
 
@@ -105,6 +111,13 @@ export default function LesdoelenPage() {
       setGoals(g)
       setOtherCount(other.length)
 
+      // Every pupil of the class gets a dagelijks werk rapport with this class
+      // on it (migration 59). Not fatal: the pupils that exist still show.
+      if (g.length && mayEdit) {
+        const { error: enErr } = await supabase.rpc('rapport_doelen_ensure', { p_class: klasId, p_semester: semester })
+        if (enErr) { console.error(enErr); setMsg({ kind: 'err', text: 'Niet alle leerlingen konden worden klaargezet. Laad de pagina opnieuw.' }) }
+      }
+
       // The dagelijks werk rapports with this class on them, this semester.
       // Every rapport line of this class (all years and kinds), paged past 1000.
       const ln = await readAll<Line>([klasId], (ids, from, to) => supabase.from('rapport_lines')
@@ -129,9 +142,14 @@ export default function LesdoelenPage() {
         if (error) throw error
         for (const p of data ?? []) names[p.id] = `${p.first_name} ${p.last_name}`
       }
-      setRows(myLines
+      const sorted = myLines
         .map(l => ({ line: l, card: cardById.get(l.rapport_card_id)!, name: names[cardById.get(l.rapport_card_id)!.student_id] ?? '' }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'nl')))
+        .sort((a, b) => a.name.localeCompare(b.name, 'nl'))
+      setRows(sorted)
+      // Keep the pupil in view; otherwise the first one still to do.
+      setCur(prev => sorted.some(r => r.line.id === prev) ? prev
+        : (sorted.find(r => r.card.status === 'draft' && !r.line.done_at) ?? sorted[0])?.line.id ?? null)
+      setGoalDrafts({})
       setMarks(await loadGoalMarks(myLines.map(l => l.id)))
       setComments({})
       setSel(null)
@@ -268,7 +286,7 @@ export default function LesdoelenPage() {
     setComments(prev => { const n = { ...prev }; delete n[r.line.id]; return n })
   }
 
-  async function setDone(r: Row, done: boolean, quiet = false) {
+  async function setDone(r: Row, done: boolean, quiet = false): Promise<boolean> {
     if (!quiet) setMsg(null)
     const { data, error } = await getSupabase().from('rapport_lines')
       .update({ done_at: done ? new Date().toISOString() : null }).eq('id', r.line.id)
@@ -276,9 +294,33 @@ export default function LesdoelenPage() {
     if (error || !data) {
       if (error) console.error(error)
       if (!quiet) setMsg({ kind: 'err', text: done ? `Afronden mislukt voor ${r.name}: controleer beoordelingen en commentaar.` : 'Heropenen mislukt.' })
-      return
+      return false
     }
     setRows(prev => prev.map(x => x.line.id === r.line.id ? { ...x, line: data as Line } : x))
+    return true
+  }
+
+  // "Per leerling": save what is still being typed, close, go to the next one.
+  async function finish(r: Row, next: Row | null) {
+    if (comments[r.line.id] !== undefined) await saveGeneralComment(r)
+    if (await setDone(r, true) && next) { setCur(next.line.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  }
+
+  async function saveGoalComment(r: Row, goalId: string) {
+    const key = `${r.line.id}:${goalId}`
+    const text = goalDrafts[key]
+    if (text === undefined) return
+    if (text !== (markOf(r.line.id, goalId)?.comment ?? '')) {
+      if (!(await saveMark(r, goalId, { comment: text }))) return
+    }
+    setGoalDrafts(prev => { const n = { ...prev }; delete n[key]; return n })
+  }
+
+  function rowStatus(r: Row): string {
+    if (r.card.status === 'published') return 'gepubliceerd'
+    if (r.line.done_at) return 'afgerond'
+    const open = goals.filter(g => !markOf(r.line.id, g.id)?.mark).length
+    return open ? `${open} open` : problemOf(r) ? 'nog commentaar' : 'klaar om af te ronden'
   }
 
   const selRow = sel ? rows.find(r => r.line.id === sel.lineId) ?? null : null
@@ -290,6 +332,113 @@ export default function LesdoelenPage() {
   const problemOf = (r: Row) => goalLineProblem(goals, marks.filter(m => m.rapport_line_id === r.line.id),
     comments[r.line.id] ?? r.line.comment)
   const doneCount = useMemo(() => rows.filter(r => r.line.done_at).length, [rows])
+
+  // One pupil at a time. A plain function, not a component: it reads this
+  // page's state, and must not remount (and lose focus) on every keystroke.
+  function renderPerPupil() {
+    const idx = Math.max(0, rows.findIndex(r => r.line.id === cur))
+    const r = rows[idx]
+    if (!r) return null
+    const editable = rowEditable(r)
+    const problem = problemOf(r)
+    const next = rows.slice(idx + 1).find(x => x.card.status === 'draft' && !x.line.done_at)
+      ?? rows.slice(0, idx).find(x => x.card.status === 'draft' && !x.line.done_at) ?? null
+    const general = comments[r.line.id] ?? r.line.comment ?? ''
+    return (
+      <div>
+        <div className="flex items-center gap-2 mb-4">
+          <button type="button" onClick={() => setCur(rows[idx - 1]?.line.id ?? cur)} disabled={idx === 0}
+            className="btn-secondary p-2 disabled:opacity-30" aria-label="Vorige leerling"><ChevronLeft size={16} /></button>
+          <label htmlFor="pupil" className="sr-only">Leerling</label>
+          <select id="pupil" value={r.line.id} onChange={e => setCur(e.target.value)} className="input text-sm flex-1 min-w-0">
+            {rows.map(x => <option key={x.line.id} value={x.line.id}>{x.name} · {rowStatus(x)}</option>)}
+          </select>
+          <button type="button" onClick={() => setCur(rows[idx + 1]?.line.id ?? cur)} disabled={idx === rows.length - 1}
+            className="btn-secondary p-2 disabled:opacity-30" aria-label="Volgende leerling"><ChevronRight size={16} /></button>
+        </div>
+
+        {!editable && (
+          <p className="text-xs text-gray-500 mb-3">
+            {r.card.status === 'published' ? 'Dit rapport is gepubliceerd en kan niet meer worden aangepast.' : 'Alleen het bestuur en de leerkracht van deze klas kunnen beoordelen.'}
+          </p>
+        )}
+
+        <ol className="space-y-3">
+          {goals.map((g, i) => {
+            const m = markOf(r.line.id, g.id)
+            const key = `${r.line.id}:${g.id}`
+            const needs = goalNeedsComment(m?.mark)
+            const text = goalDrafts[key] ?? m?.comment ?? ''
+            const showComment = needs || !!(m?.comment) || openComment.has(key)
+            return (
+              <li key={g.id} className={`rounded-xl border p-3 ${needs && !text.trim() ? 'border-red-300' : 'border-border'}`}>
+                <div className="text-sm text-gray-900 mb-2"><span className="text-gray-400 mr-1.5">{i + 1}.</span>{g.text}</div>
+                <div role="radiogroup" aria-label={`Beoordeling lesdoel ${i + 1}`} className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {MARKS.map(mk => {
+                    const on = m?.mark === mk.key
+                    return (
+                      <button key={mk.key} type="button" role="radio" aria-checked={on} disabled={!editable}
+                        onClick={() => saveMark(r, g.id, { mark: on ? null : mk.key })}
+                        className={`text-sm py-2.5 px-2 rounded-lg border disabled:cursor-not-allowed ${on ? `${CELL[mk.key]} font-semibold` : 'bg-white border-border text-gray-700 hover:bg-gray-50 disabled:text-gray-400'}`}>
+                        {mk.nl}
+                      </button>
+                    )
+                  })}
+                </div>
+                {showComment ? (
+                  <div className="mt-2">
+                    <label htmlFor={`gc-${key}`} className="text-xs font-medium text-gray-600">
+                      Commentaar{' '}
+                      <span className={needs ? 'text-red-600 font-normal' : 'text-gray-400 font-normal'}>({needs ? 'verplicht bij Onvoldoende' : 'optioneel'})</span>
+                    </label>
+                    <textarea id={`gc-${key}`} rows={2} value={text} disabled={!editable}
+                      onChange={e => setGoalDrafts(prev => ({ ...prev, [key]: e.target.value }))}
+                      onBlur={() => saveGoalComment(r, g.id)}
+                      placeholder="Wat moet de leerling nog oefenen?"
+                      className="input text-sm w-full resize-y mt-1 disabled:bg-gray-50" />
+                  </div>
+                ) : editable && (
+                  <button type="button" onClick={() => setOpenComment(prev => new Set(prev).add(key))}
+                    className="mt-2 text-xs font-medium text-primary-700 hover:underline">+ Commentaar</button>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+
+        <div className="mt-4">
+          <label htmlFor={`general-${r.line.id}`} className="text-sm font-medium text-gray-700">
+            Algemeen commentaar <span className="text-red-600 font-normal">(verplicht)</span>
+          </label>
+          <textarea id={`general-${r.line.id}`} rows={3} value={general} disabled={!editable}
+            onChange={e => setComments(prev => ({ ...prev, [r.line.id]: e.target.value }))}
+            onBlur={() => saveGeneralComment(r)}
+            placeholder={editable ? `Hoe gaat het met ${r.name.split(' ')[0]} in deze les?` : ''}
+            className="input text-sm w-full resize-y mt-1 disabled:bg-gray-50 disabled:text-gray-500" />
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {r.card.status === 'published' ? (
+            <span className="text-sm text-gray-500">Gepubliceerd</span>
+          ) : r.line.done_at ? (
+            <>
+              <span className="inline-flex items-center gap-1.5 text-sm text-green-700 font-medium"><CircleCheck size={15} /> Afgerond</span>
+              {editable && <button type="button" onClick={() => setDone(r, false)} className="btn-secondary text-sm">Heropenen</button>}
+              {next && <button type="button" onClick={() => setCur(next.line.id)} className="btn-secondary text-sm flex items-center gap-1">Volgende: {next.name} <ChevronRight size={14} /></button>}
+            </>
+          ) : editable ? (
+            <>
+              <button type="button" onClick={() => finish(r, next)} disabled={!!problem}
+                className="btn-primary text-sm flex items-center gap-1.5">
+                <CircleCheck size={14} /> {next ? 'Afronden en volgende' : 'Afronden'}
+              </button>
+              {problem && <span className="text-xs text-gray-500">Nog: {problem}</span>}
+            </>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
 
   if (profileLoading || loading) return <PageLoader />
   if (loadErr) return (
@@ -413,12 +562,24 @@ export default function LesdoelenPage() {
           <h2 className="font-semibold text-gray-900">Beoordelen per lesdoel</h2>
           {rows.length > 0 && <span className="text-xs text-gray-500">{doneCount}/{rows.length} afgerond</span>}
         </div>
+        {goals.length > 0 && rows.length > 0 && (
+          <div role="radiogroup" aria-label="Weergave" className="inline-flex rounded-lg border border-border overflow-hidden mt-2 mb-4">
+            {([['leerling', 'Per leerling'], ['raster', 'Overzicht']] as const).map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={view === k} onClick={() => setView(k)}
+                className={`text-sm px-3 py-1.5 ${view === k ? 'bg-primary-600 text-white font-medium' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {goals.length === 0 ? (
           <p className="text-sm text-gray-500">Voeg eerst lesdoelen toe.</p>
         ) : rows.length === 0 ? (
           <p className="text-sm text-gray-500">
-            Er zijn nog geen rapporten dagelijks werk voor semester {semester}. Het bestuur maakt ze aan bij Rapporten → Dagelijks werk.
+            {canEdit ? 'Er zitten nog geen leerlingen in deze klas.' : `Er zijn nog geen rapporten dagelijks werk voor semester ${semester}.`}
           </p>
+        ) : view === 'leerling' ? (
+          renderPerPupil()
         ) : (
           <>
             <p className="text-sm text-gray-500 mb-3">

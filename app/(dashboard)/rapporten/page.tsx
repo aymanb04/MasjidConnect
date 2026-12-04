@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, readAll } from '@/lib/rapport'
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
-import { computeDoelenLines, KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
+import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer, ListChecks } from 'lucide-react'
@@ -131,6 +131,15 @@ export default function RapportenPage() {
       const cs = await readAll<{ student_id: string }>(yearCls.map(c => c.id), (ids, from, to) => supabase.from('class_students')
         .select('student_id').in('class_id', ids).order('id').range(from, to))
       pupilsWithGoals = new Set(cs.map(r => r.student_id))
+      // Dagelijks werk: every pupil of a class with lesdoelen has a rapport, no
+      // "generate" step (migration 59 makes what is missing; admin: every class,
+      // teacher: their own). A failure here only means the list may be short.
+      if (kind === 'doelen' && ['admin', 'teacher'].includes(profile!.role)) {
+        for (const c of yearCls) {
+          const { error } = await supabase.rpc('rapport_doelen_ensure', { p_class: c.id, p_semester: semester })
+          if (error) { console.error(error); setErr('Niet alle rapporten dagelijks werk konden worden aangemaakt. Probeer de pagina opnieuw te laden.') }
+        }
+      }
     } catch (e) { console.error(e); setLoadErr(e); setLoading(false); return }
     // On "Dagelijks werk" only the pupils who have a subject with lesdoelen.
     setStudents(kind === 'doelen' ? studentList.filter(s => pupilsWithGoals.has(s.id)) : studentList)
@@ -184,14 +193,13 @@ export default function RapportenPage() {
     const tid = profile!.tenant_id
     if (!year) throw new Error('geen actief schooljaar')
 
-    // Work the scores (or the subjects with lesdoelen) out before writing anything.
-    const { level, lines: computed } = kind === 'doelen'
-      ? await computeDoelenLines(studentId, year.id, semester)
-      : await computeRapportLines(studentId, year.id, semester)
+    // Work the scores out before writing anything. (Dagelijks werk rapports
+    // are made by migration 59's rapport_doelen_ensure, never here.)
+    const { level, lines: computed } = await computeRapportLines(studentId, year.id, semester)
     const lines = computed.map(l => ({ ...l, comment: '' }))
 
     const { data: card, error } = await supabase.from('rapport_cards').insert({
-      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester, kind,
+      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester, kind: 'cijfer',
       status: 'draft', level_snapshot: level, generated_by: profile!.id,
     }).select('id').single()
     if (error) throw new Error(`rapport aanmaken mislukt: ${error.message}`)
@@ -224,9 +232,7 @@ export default function RapportenPage() {
   }
 
   async function handleBulk() {
-    if (!confirm(kind === 'doelen'
-      ? 'Rapporten dagelijks werk aanmaken voor alle leerlingen met een vak met lesdoelen? Daarna beoordeelt elke leerkracht de lesdoelen van zijn klas.'
-      : mode === 'mark'
+    if (!confirm(mode === 'mark'
       ? 'Rapporten aanmaken voor alle leerlingen zonder rapport? Daarna kiest elke leerkracht per vak een beoordeling.'
       : 'Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
     // A pupil without classes this year is expected (skipped); anything else is
@@ -433,7 +439,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                     <p className="text-xs text-gray-500">Geen klassen met lesdoelen in semester {semester}. Lesdoelen vul je in op de klaspagina → Lesdoelen.</p>
                   ) : (
                     <>
-                      <p className="text-xs text-gray-500 mb-2">Leerkrachten beoordelen per klas: alle leerlingen en lesdoelen in één raster.</p>
+                      <p className="text-xs text-gray-500 mb-2">Elke leerling van een klas met lesdoelen krijgt vanzelf een rapport dagelijks werk. Leerkrachten beoordelen per klas:</p>
                       <div className="flex flex-wrap gap-2">
                         {goalClasses.map(c => (
                           <Link key={c.id} href={`/klassen/${c.id}/lesdoelen`} className="btn-secondary text-xs">{c.name}</Link>
@@ -472,9 +478,9 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                       <Loader2 size={14} className="animate-spin" /> Bezig… {bulkProgress.done} van {bulkProgress.total}
                     </span>
                   )}
-                  {!bulkRunning && students.some(s => !cards[s.id]) && (
+                  {!bulkRunning && kind === 'cijfer' && students.some(s => !cards[s.id]) && (
                     <button onClick={handleBulk} className="btn-secondary text-sm flex items-center gap-1.5">
-                      <Sparkles size={14} /> {kind === 'doelen' ? 'Maak rapport dagelijks werk voor alle leerlingen' : 'Genereer voor alle leerlingen zonder rapport'}
+                      <Sparkles size={14} /> Genereer voor alle leerlingen zonder rapport
                     </button>
                   )}
                   {!bulkRunning && drafts.length > 0 && kind === 'cijfer' && (
@@ -545,13 +551,13 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                               {statusBadge(card.status)}
                               <Link href={`/rapporten/${card.id}`} className="btn-secondary text-xs">Openen</Link>
                             </>
-                          ) : isAdmin ? (
+                          ) : isAdmin && kind === 'cijfer' ? (
                             <button onClick={() => handleGenerate(s.id)} disabled={busy === s.id}
                               className="btn-primary text-xs flex items-center gap-1.5">
                               {busy === s.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} Genereren
                             </button>
                           ) : (
-                            <span className="text-xs text-gray-400">Nog niet aangemaakt</span>
+                            <span className="text-xs text-gray-400">{kind === 'doelen' ? 'Geen rapport' : 'Nog niet aangemaakt'}</span>
                           )}
                         </div>
                       </div>
