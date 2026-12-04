@@ -1,5 +1,11 @@
+// `npm run dev:local` (scripts/dev-local.sh) points the app at the local
+// Supabase in Docker. It builds into its own folder, and only then may the
+// browser talk to that local address. Never set on Vercel.
+const LOCAL_DB = process.env.MC_LOCAL_DB === '1' ? 'http://127.0.0.1:54321' : null
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(LOCAL_DB ? { distDir: '.next-local' } : {}),
   // Next 15 picks the workspace root from the nearest lockfile upwards; a stray
   // C:\Users\Boula\package-lock.json made it trace from the home folder locally.
   outputFileTracingRoot: __dirname,
@@ -24,8 +30,8 @@ const nextConfig = {
       // https: (not just supabase) so tenant-supplied logo URLs (tenants.logo_url,
       // rendered as <img src>) render regardless of where the mosque hosts them.
       // Images can't execute script, so allowing any https image source is low-risk.
-      "img-src 'self' data: blob: https:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.supabase.in wss://*.supabase.in",
+      `img-src 'self' data: blob: https:${LOCAL_DB ? ' ' + LOCAL_DB : ''}`,
+      `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.supabase.in wss://*.supabase.in${LOCAL_DB ? ` ${LOCAL_DB} ws://127.0.0.1:54321` : ''}`,
       "font-src 'self' https://fonts.gstatic.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",

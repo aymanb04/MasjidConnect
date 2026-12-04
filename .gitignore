@@ -1,6 +1,7 @@
 # ─── Build / deps / env ───────────────────────────────────────────────
 node_modules/
 .next/
+.next-local/
 out/
 build/
 tsconfig.tsbuildinfo
