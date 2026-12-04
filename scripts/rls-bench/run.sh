@@ -159,6 +159,13 @@ after58=$(echo "SELECT count(*) || '/' || (to_regclass('public.rapport_goals') I
 ( echo "SET check_function_bodies = off;"; cat supabase/58_rapport_lesdoelen.sql ) | q >/dev/null || { echo "FAIL  re-applying 58"; exit 1; }
 if [ "$after58" = "$cards58/true" ]; then echo "PASS  58_rollback keeps all $cards58 score rapports and removes the goal tables"; ok58=1
 else echo "FAIL  58_rollback: score rapports $cards58 -> $after58"; ok58=0; fi
+echo "── rapports made by the lesdoelen screen (59)"
+ensure=$(q < scripts/rls-bench/52_doelen_ensure.sql) || { echo "FAIL  52_doelen_ensure.sql"; exit 1; }
+echo "$ensure"
+q < supabase/59_rollback.sql >/dev/null || { echo "FAIL  59_rollback.sql"; exit 1; }
+gone59=$(echo "SELECT to_regprocedure('public.rapport_doelen_ensure(uuid,int)') IS NULL" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/59_rapport_doelen_ensure.sql ) | q >/dev/null || { echo "FAIL  re-applying 59"; exit 1; }
+[ "$gone59" = "t" ] && echo "PASS  59_rollback removes the function" || echo "FAIL  59_rollback leaves the function"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -215,6 +222,9 @@ echo "$ouder" | grep -q "^FAIL" && { echo "FAIL  oudercontact checks (above)"; f
 echo "$ouder" | grep -q "^PASS" || { echo "FAIL  oudercontact checks printed nothing"; fail=1; }
 echo "$doelen" | grep -q "^FAIL" && { echo "FAIL  lesdoelen checks (above)"; fail=1; }
 echo "$doelen" | grep -q "^PASS" || { echo "FAIL  lesdoelen checks printed nothing"; fail=1; }
+echo "$ensure" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure checks (above)"; fail=1; }
+echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks printed nothing"; fail=1; }
+[ "$gone59" = "t" ]        || { echo "FAIL  migration 59 rollback check (above)"; fail=1; }
 [ "$ok58" = "1" ]          || { echo "FAIL  migration 58 rollback check (above)"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
