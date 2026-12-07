@@ -134,8 +134,19 @@ export default function RapportenPage() {
       // Dagelijks werk: every pupil of a class with lesdoelen has a rapport, no
       // "generate" step (migration 59 makes what is missing; admin: every class,
       // teacher: their own). A failure here only means the list may be short.
+      // The same call also removes empty lines that can never be filled in (a
+      // pupil who left the class, a class whose goals were deleted: migration
+      // 60), so it also runs for a class on a draft that has no goals any more.
       if (kind === 'doelen' && ['admin', 'teacher'].includes(profile!.role)) {
-        for (const c of yearCls) {
+        const draftIds = (await readAll<{ id: string }>([tid], (ids, from, to) => supabase.from('rapport_cards')
+          .select('id').in('tenant_id', ids).eq('school_year_id', yr.id).eq('semester', semester)
+          .eq('kind', 'doelen').eq('status', 'draft').order('id').range(from, to))).map(r => r.id)
+        const onDrafts = await readAll<{ class_id: string }>(draftIds, (ids, from, to) => supabase.from('rapport_lines')
+          .select('class_id').in('rapport_card_id', ids).order('id').range(from, to))
+        const withGoals = new Set(yearCls.map(c => c.id))
+        const stale = Array.from(new Set(onDrafts.map(l => l.class_id)))
+          .filter(id => !withGoals.has(id) && (!mineOnly || mineOnly.has(id)))
+        for (const c of [...yearCls, ...stale.map(id => ({ id }))]) {
           const { error } = await supabase.rpc('rapport_doelen_ensure', { p_class: c.id, p_semester: semester })
           if (error) { console.error(error); setErr('Niet alle rapporten dagelijks werk konden worden aangemaakt. Probeer de pagina opnieuw te laden.') }
         }
