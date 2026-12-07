@@ -5,21 +5,6 @@ import { supabase } from '@/lib/supabase/singleton'
 import type { Profile } from '@/lib/types'
 import { PROFILE_COLUMNS } from '@/lib/profile-contacts'
 
-function getStoredSession() {
-    if (typeof window === 'undefined') return null
-    try {
-        const projectId = process.env.NEXT_PUBLIC_SUPABASE_URL!.split('//')[1].split('.')[0]
-        const raw = localStorage.getItem(`sb-${projectId}-auth-token`)
-        if (!raw) return null
-        const parsed = JSON.parse(raw)
-        // An expired access token is NOT "logged out": getSession() mints a new
-        // one from the refresh token. Treating it as logged out made the layout
-        // redirect to /login before that refresh could run (PWA re-login bug).
-        if (!parsed.refresh_token) return null
-        return parsed
-    } catch { return null }
-}
-
 /**
  * Clear the session and leave for /login.
  *
@@ -55,9 +40,13 @@ async function loadProfile(userId: string): Promise<Loaded> {
 }
 
 export function useProfile() {
-    const stored = getStoredSession()
     const [profile, setProfile] = useState<Profile | null>(null)
-    const [loading, setLoading] = useState(!!stored)
+    // Always start "loading", on the server and in the browser alike. (Starting
+    // from the session in localStorage made the browser's first render differ
+    // from the server's: a hydration error on every dashboard page.) Logged out
+    // is decided by getSession() below; an expired access token is NOT logged
+    // out, getSession() mints a new one from the refresh token.
+    const [loading, setLoading] = useState(true)
 
     useEffect(() => {
         async function init() {
