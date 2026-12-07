@@ -10,7 +10,8 @@
 // missing (migration 59), so there is no "generate" step for anyone.
 // Two ways to mark: "Per leerling" (one pupil at a time, then Afronden en
 // volgende) and "Overzicht" (a grid of pupils x goals; a tap selects a box,
-// the next taps cycle the mark; "Rest: Goed" fills a goal's empty boxes).
+// the next taps cycle the mark; "Rest: Goed" fills a goal's empty boxes; in
+// Per leerling it fills that pupil's goals without a mark).
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
@@ -112,8 +113,10 @@ export default function LesdoelenPage() {
       setOtherCount(other.length)
 
       // Every pupil of the class gets a dagelijks werk rapport with this class
-      // on it (migration 59). Not fatal: the pupils that exist still show.
-      if (g.length && mayEdit) {
+      // on it (migration 59), and empty lines of pupils who left, or of a
+      // class without goals, are removed (60). Not fatal: the pupils that
+      // exist still show.
+      if (mayEdit) {
         const { error: enErr } = await supabase.rpc('rapport_doelen_ensure', { p_class: klasId, p_semester: semester })
         if (enErr) { console.error(enErr); setMsg({ kind: 'err', text: 'Niet alle leerlingen konden worden klaargezet. Laad de pagina opnieuw.' }) }
       }
@@ -275,6 +278,18 @@ export default function LesdoelenPage() {
       : { kind: 'ok', text: `${todo.length} ${todo.length === 1 ? 'leerling' : 'leerlingen'} op Goed gezet voor lesdoel ${goals.indexOf(g) + 1}.` })
   }
 
+  // Per leerling: the goals of this one pupil that have no mark yet get Goed.
+  async function fillRestPupil(r: Row) {
+    if (!rowEditable(r)) return
+    const todo = goals.filter(g => !markOf(r.line.id, g.id)?.mark)
+    if (!todo.length) return
+    setBusy(true); setMsg(null)
+    let failed = 0
+    for (const g of todo) if (!(await saveMark(r, g.id, { mark: 'goed' }))) failed++
+    setBusy(false)
+    if (failed) setMsg({ kind: 'err', text: `${failed} van ${todo.length} lesdoelen konden niet worden opgeslagen.` })
+  }
+
   async function saveGeneralComment(r: Row) {
     const text = comments[r.line.id]
     if (text === undefined || text === (r.line.comment ?? '')) return
@@ -362,6 +377,20 @@ export default function LesdoelenPage() {
             {r.card.status === 'published' ? 'Dit rapport is gepubliceerd en kan niet meer worden aangepast.' : 'Alleen het bestuur en de leerkracht van deze klas kunnen beoordelen.'}
           </p>
         )}
+
+        {editable && (() => {
+          const open = goals.filter(g => !markOf(r.line.id, g.id)?.mark).length
+          return open > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="text-xs text-gray-500">{goals.length - open} van {goals.length} lesdoelen beoordeeld</span>
+              <button type="button" onClick={() => fillRestPupil(r)} disabled={busy}
+                title="Alle lesdoelen zonder beoordeling krijgen Goed"
+                className="btn-secondary text-xs py-1.5">
+                Rest: Goed ({open})
+              </button>
+            </div>
+          )
+        })()}
 
         <ol className="space-y-3">
           {goals.map((g, i) => {

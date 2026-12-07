@@ -166,6 +166,14 @@ q < supabase/59_rollback.sql >/dev/null || { echo "FAIL  59_rollback.sql"; exit 
 gone59=$(echo "SELECT to_regprocedure('public.rapport_doelen_ensure(uuid,int)') IS NULL" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/59_rapport_doelen_ensure.sql ) | q >/dev/null || { echo "FAIL  re-applying 59"; exit 1; }
 [ "$gone59" = "t" ] && echo "PASS  59_rollback removes the function" || echo "FAIL  59_rollback leaves the function"
+echo "── the lesdoelen screen tidies up (60)"
+( echo "SET check_function_bodies = off;"; cat supabase/60_rapport_doelen_tidy.sql ) | q >/dev/null || { echo "FAIL  re-applying 60"; exit 1; }
+tidy=$(q < scripts/rls-bench/53_doelen_tidy.sql) || { echo "FAIL  53_doelen_tidy.sql"; exit 1; }
+echo "$tidy"
+q < supabase/60_rollback.sql >/dev/null || { echo "FAIL  60_rollback.sql"; exit 1; }
+back59=$(echo "SELECT position('v_emptied' in prosrc) = 0 FROM pg_proc WHERE oid = 'public.rapport_doelen_ensure(uuid,int)'::regprocedure" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/60_rapport_doelen_tidy.sql ) | q >/dev/null || { echo "FAIL  re-applying 60 after its rollback"; exit 1; }
+[ "$back59" = "t" ] && echo "PASS  60_rollback puts 59's function back" || echo "FAIL  60_rollback does not restore 59"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -225,6 +233,9 @@ echo "$doelen" | grep -q "^PASS" || { echo "FAIL  lesdoelen checks printed nothi
 echo "$ensure" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure checks (above)"; fail=1; }
 echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks printed nothing"; fail=1; }
 [ "$gone59" = "t" ]        || { echo "FAIL  migration 59 rollback check (above)"; fail=1; }
+echo "$tidy" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure tidy checks (above)"; fail=1; }
+echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy checks printed nothing"; fail=1; }
+[ "$back59" = "t" ]        || { echo "FAIL  migration 60 rollback check (above)"; fail=1; }
 [ "$ok58" = "1" ]          || { echo "FAIL  migration 58 rollback check (above)"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }

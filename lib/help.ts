@@ -381,7 +381,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     intro: 'Naast het cijferrapport kan je school een rapport dagelijks werk maken: per vak een lijst lesdoelen, en per leerling bij elk lesdoel Uitstekend, Goed, Voldoende of Onvoldoende.',
     steps: [
       'Lesdoelen invullen (bestuur of de leerkracht van de klas): open de klas → Lesdoelen → kies het semester. Typ een lesdoel en klik op Toevoegen, of klik op "Lijst plakken" en plak alle lesdoelen, één per regel.',
-      'Daaronder staan alle leerlingen van de klas klaar. Kies "Per leerling" om één leerling tegelijk te beoordelen: klik per lesdoel op Uitstekend, Goed, Voldoende of Onvoldoende.',
+      'Daaronder staan alle leerlingen van de klas klaar. Kies "Per leerling" om één leerling tegelijk te beoordelen: klik per lesdoel op Uitstekend, Goed, Voldoende of Onvoldoende. "Rest: Goed" zet alle lesdoelen die nog leeg zijn op Goed.',
       'Bij Onvoldoende schrijf je commentaar onder dat lesdoel. Schrijf ook het algemeen commentaar en klik op "Afronden en volgende".',
       'Liever alles in één overzicht? Kies "Overzicht": tik op een vakje om het te kiezen en tik nog eens om de beoordeling te wisselen. "Rest: Goed" zet alle lege vakjes van dat lesdoel op Goed.',
       'Bestuur: Rapporten → Dagelijks werk → "Alles publiceren". Rapporten die nog niet klaar zijn, blijven concept.',
@@ -391,6 +391,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Commentaar is verplicht bij Onvoldoende, en elk vak heeft een algemeen commentaar nodig. Anders lukt Afronden en publiceren niet.',
       'Pas je een beoordeling van een afgerond vak aan, dan staat het weer open. Klik dan opnieuw op Afronden.',
       'Lesdoelen aanpassen of verwijderen verandert alleen de concepten. Een gepubliceerd rapport blijft zoals het was.',
+      'Zit een leerling niet meer in de klas, of heeft de klas geen lesdoelen meer, dan verdwijnt dat vak vanzelf van het concept, zolang er nog niets is ingevuld.',
     ],
     keywords: 'lesdoelen dagelijks werk rapport doelen bereikt beoordeling per leerling overzicht raster rest goed onvoldoende commentaar afronden',
   },
