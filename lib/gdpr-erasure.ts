@@ -338,6 +338,17 @@ export async function eraseUserData(
     const { error } = await admin
       .from('rapport_lines').update({ comment: null, done_at: null }).in('rapport_card_id', cards.map(c => c.id))
     if (error) report.errors.push(`rapport_lines scrub: ${error.message}`)
+
+    // Rapport dagelijks werk (migration 58): the comment per lesdoel. The mark
+    // itself stays, like the score on a line.
+    const { data: lines, error: linesErr } = await admin
+      .from('rapport_lines').select('id').in('rapport_card_id', cards.map(c => c.id))
+    if (linesErr) report.errors.push(`rapport_lines read: ${linesErr.message}`)
+    if (lines?.length) {
+      const { error: gmErr } = await admin
+        .from('rapport_goal_marks').update({ comment: null }).in('rapport_line_id', lines.map(l => l.id))
+      if (gmErr) report.errors.push(`rapport_goal_marks scrub: ${gmErr.message}`)
+    }
   }
 
   // ── Pending invitations key on the e-mail address, not the user id ─────────
