@@ -3,7 +3,7 @@
 # fake schools, then prove the wall (migration 46) holds and breaks nothing.
 #
 #   Local (podman/docker):
-#     podman run -d --name mc-rls-bench -e POSTGRES_PASSWORD=bench postgres:15
+#     podman run -d --name mc-rls-bench -e POSTGRES_PASSWORD=bench postgres:17
 #     PSQL="podman exec -i mc-rls-bench psql -U postgres" bash scripts/rls-bench/run.sh
 #   CI: see .github/workflows/ci.yml (job rls-bench).
 #
