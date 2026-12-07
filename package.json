@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:local": "bash scripts/dev-local.sh",
+    "db:local": "bash scripts/local-db.sh",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"
