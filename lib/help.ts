@@ -221,6 +221,24 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: 'overzicht historiek afwezigheden statistiek',
   },
+  {
+    id: 'weekoverzicht', category: 'Aanwezigheid', for: ['admin'],
+    title: 'Weekoverzicht: wat vraagt aandacht?',
+    intro: 'Bovenaan je dashboard staat wat er vorige week ontbrak. Zo weet je welke leerkracht of leerling je best contacteert.',
+    steps: [
+      'Klik op het dashboard op de kaart "Vorige week", of kies Weekoverzicht in het menu.',
+      'Per klas zie je de leerkracht, of de aanwezigheid is ingevuld en of er huiswerk is gegeven.',
+      'Daaronder staan de leerlingen die afwezig waren zonder reden, en alle nota\'s van die week. Klik op een naam om het dossier te openen.',
+      'Met de pijltjes bovenaan bekijk je een andere week.',
+    ],
+    letOp: [
+      'Een week loopt van maandag tot en met zondag. Elk vak geeft minstens één keer per week huiswerk: "Geen huiswerk" verschijnt pas als de week voorbij is.',
+      'Huiswerk telt in de week waarin het is aangemaakt, ook huiswerk op papier. Een concept telt niet.',
+      'Vakantie? Zet ze in de Agenda en vink "Geen les" aan. Dan krijgen die klassen geen waarschuwing.',
+      'Verontschuldigde leerlingen staan niet in de lijst met afwezigen.',
+    ],
+    keywords: 'weekoverzicht week aandachtspunten huiswerk vergeten afwezig nota opvolgen leerkracht contacteren',
+  },
 
   // ── Punten ──────────────────────────────────────────────────────────────
   {
