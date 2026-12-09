@@ -11,6 +11,7 @@ import { AnnouncementsCard } from '@/components/features/announcements/Announcem
 import { AttendanceAlertsCard } from '@/components/features/attendance/AttendanceAlertsCard'
 import { StudentNotesCard } from '@/components/features/notes/StudentNotesCard'
 import { RecentNotesCard } from '@/components/features/notes/RecentNotesCard'
+import { WeekSummaryCard } from '@/components/features/weekly/WeekSummaryCard'
 
 export default function DashboardPage() {
   const { profile, loading: profileLoading } = useProfile()
@@ -212,7 +213,9 @@ export default function DashboardPage() {
         <h1 className="page-title">Salam {profile?.first_name} 👋</h1>
         <p className="page-subtitle">Overzicht van uw school</p>
       </div>
-      {/* Als eerste, boven de mededelingen. Dit is de "melding" waar de school
+      {/* The week's priorities come first (asked by the school, 2026-12-07). */}
+      {role === 'admin' && profile?.tenant_id && <WeekSummaryCard tenantId={profile.tenant_id} />}
+      {/* Boven de mededelingen. Dit is de "melding" waar de school
           om vroeg, en ze moet zonder scrollen te zien zijn. Onder de
           mededelingen begon ze op y=813 van een scherm van 900 -- gemeten, niet
           geschat. Een beheerder schrijft de mededelingen zelf; hij hoeft ze

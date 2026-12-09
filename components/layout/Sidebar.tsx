@@ -6,7 +6,7 @@ import { SchoolLogo } from '@/components/ui/SchoolLogo'
 import { supabase } from '@/lib/supabase/singleton'
 import { cn, getInitials } from '@/lib/utils'
 import type { Profile, Tenant } from '@/lib/types'
-import { LayoutDashboard, FileText, GraduationCap, Settings, LogOut, Shield, ChevronRight, ExternalLink, CalendarDays, Lock, ClipboardCheck, FolderOpen, Euro, CalendarClock, ScrollText, KeyRound, HelpCircle } from 'lucide-react'
+import { LayoutDashboard, FileText, GraduationCap, Settings, LogOut, Shield, ChevronRight, ExternalLink, CalendarDays, Lock, ClipboardCheck, FolderOpen, Euro, CalendarClock, ScrollText, KeyRound, HelpCircle, ListChecks } from 'lucide-react'
 
 interface Props {
   profile: Profile
@@ -16,6 +16,7 @@ interface Props {
 
 const navItems = [
   { label: 'Dashboard',   href: '/dashboard',   icon: LayoutDashboard, roles: ['super_admin','admin','teacher','student','leerlingenbegeleiding'] },
+  { label: 'Weekoverzicht', href: '/weekoverzicht', icon: ListChecks,   roles: ['admin'] },
   { label: 'Klassen',     href: '/klassen',     icon: GraduationCap,   roles: ['admin','teacher','student','leerlingenbegeleiding'] },
   { label: 'Huiswerk',    href: '/huiswerk',    icon: FileText,        roles: ['teacher','student'] },
   // Lesmodules: reached from the class page (2026-12-02), not from the menu.
