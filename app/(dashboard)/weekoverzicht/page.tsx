@@ -52,6 +52,7 @@ export default function WeekoverzichtPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const request = useRef(0)   // a slow answer for another week must not win
+  const [showAll, setShowAll] = useState(false)
 
   useEffect(() => {
     if (!profile) return
@@ -62,6 +63,7 @@ export default function WeekoverzichtPage() {
 
   async function load() {
     const mine = ++request.current
+    setShowAll(false)
     setLoading(true); setError(null)
     try {
       const w = await loadWeek(profile!.tenant_id!, start)
@@ -78,7 +80,12 @@ export default function WeekoverzichtPage() {
   const isCurrent = start >= weekStartOf(new Date())
   // Only a finished week can be "no lessons": on Tuesday the weekend is still to come.
   const quiet = !!week && week.noLessons && week.finished
-  const groups = Array.from(new Set((week?.classes ?? []).map(c => c.groupName)))
+  // Only the classes that need a call are listed; the rest is one line (2026-12-09).
+  const needsAttention = (c: ClassWeek) => !quiet && (c.attendanceMissing || c.homeworkMissing)
+  const all = week?.classes ?? []
+  const fine = all.filter(c => !needsAttention(c)).length
+  const shown = showAll ? all : all.filter(needsAttention)
+  const groups = Array.from(new Set(shown.map(c => c.groupName)))
 
   return (
     <div className="animate-slide-up">
@@ -109,12 +116,14 @@ export default function WeekoverzichtPage() {
           )}
 
           <section className="card mb-6 overflow-hidden">
-            <h2 className="font-semibold text-gray-900 px-5 py-4">Per klas</h2>
+            <h2 className="font-semibold text-gray-900 px-5 py-4">
+              {showAll ? 'Per klas' : shown.length ? `Per klas: ${shown.length} ${shown.length === 1 ? 'vraagt' : 'vragen'} aandacht` : 'Per klas'}
+            </h2>
             {groups.map(g => (
               <div key={g} className="border-t border-border">
                 {g && <h3 className="text-xs font-semibold text-gray-500 bg-gray-50 px-5 py-2">{g}</h3>}
                 <ul className="divide-y divide-border">
-                  {week.classes.filter(c => c.groupName === g).map(c => (
+                  {shown.filter(c => c.groupName === g).map(c => (
                     <li key={c.id} className="px-5 py-3 grid grid-cols-1 sm:grid-cols-[1.3fr_1.3fr_1fr] gap-x-4 gap-y-1.5">
                       <div className="min-w-0">
                         <Link href={`/klassen/${c.id}`} className="font-medium text-sm text-gray-900 hover:text-primary-700">{c.name}</Link>
@@ -124,6 +133,17 @@ export default function WeekoverzichtPage() {
                       <div><span className="sm:hidden text-xs text-gray-500 mr-2">Huiswerk</span>{homework(c, quiet, week.finished)}</div>
                     </li>
                   ))}
+            {fine > 0 && (
+              <button type="button" onClick={() => setShowAll(v => !v)} aria-expanded={showAll}
+                className="w-full border-t border-border px-5 py-3 flex items-center gap-2 text-sm text-left hover:bg-gray-50">
+                <CheckCircle2 size={15} className="text-green-600 flex-shrink-0" />
+                <span className="flex-1 text-gray-700">
+                  {showAll ? 'Alleen de aandachtspunten tonen'
+                    : `${shown.length ? '' : 'Alle '}${fine} ${fine === 1 ? 'klas' : 'klassen'} in orde`}
+                </span>
+                <span className="text-primary-700 font-medium">{showAll ? 'Verbergen' : 'Tonen'}</span>
+              </button>
+            )}
                 </ul>
               </div>
             ))}
