@@ -59,7 +59,7 @@ export default function ForgotPasswordPage() {
                             Controleer uw inbox op <strong>{email}</strong> en klik op de link om uw wachtwoord in te stellen.
                         </p>
                         <p className="text-xs text-gray-400 mb-6">
-                            Geen mail ontvangen? Controleer uw spam of contacteer uw beheerder.
+                            Geen mail gekregen? Kijk in uw spam, of vraag het bestuur om een nieuw wachtwoord.
                         </p>
                         <Link href="/login" className="btn-primary w-full justify-center">
                             Terug naar inloggen
