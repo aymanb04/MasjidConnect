@@ -172,6 +172,46 @@ export async function recalculateCard(
   return { updated, added, removed }
 }
 
+/**
+ * After a class got another name or group: put the new subject name and level
+ * on the DRAFT rapports (both kinds) of its pupils. Scores, marks and comments
+ * are not touched, and a published rapport keeps what the family has read.
+ */
+export async function refreshDraftLabels(
+  cls: { id: string; name: string; school_year_id: string },
+): Promise<void> {
+  const supabase = getSupabase()
+  const check = (error: any, what: string) => { if (error) throw new Error(`${what} mislukt: ${error.message}`) }
+
+  // Subject name: every draft with a line for this class, also of a pupil who left it.
+  const lines = await readAll<{ id: string; rapport_card_id: string; subject_snapshot: string | null }>([cls.id],
+    (ids, from, to) => supabase.from('rapport_lines').select('id, rapport_card_id, subject_snapshot')
+      .in('class_id', ids).order('id').range(from, to))
+  const lineCards = await readAll<{ id: string }>(Array.from(new Set(lines.map(l => l.rapport_card_id))),
+    (ids, from, to) => supabase.from('rapport_cards').select('id').in('id', ids).eq('status', 'draft').order('id').range(from, to))
+  const draft = new Set(lineCards.map(c => c.id))
+  const stale = lines.filter(l => draft.has(l.rapport_card_id) && l.subject_snapshot !== cls.name).map(l => l.id)
+  for (let i = 0; i < stale.length; i += CHUNK) {
+    const { error } = await supabase.from('rapport_lines').update({ subject_snapshot: cls.name }).in('id', stale.slice(i, i + CHUNK))
+    check(error, 'vaknaam bijwerken')
+  }
+
+  // Level: every draft this year of a pupil who is in the class now.
+  const pupils = await readAll<{ student_id: string }>([cls.id], (ids, from, to) =>
+    supabase.from('class_students').select('student_id').in('class_id', ids).order('student_id').range(from, to))
+  const cards = await readAll<{ id: string; student_id: string; level_snapshot: string | null }>(
+    pupils.map(p => p.student_id), (ids, from, to) => supabase.from('rapport_cards')
+      .select('id, student_id, level_snapshot').in('student_id', ids)
+      .eq('school_year_id', cls.school_year_id).eq('status', 'draft').order('id').range(from, to))
+  for (const studentId of Array.from(new Set(cards.map(c => c.student_id)))) {
+    const { level } = await pupilClassesAndLevel(studentId, cls.school_year_id)
+    const ids = cards.filter(c => c.student_id === studentId && (c.level_snapshot ?? '') !== level).map(c => c.id)
+    if (!ids.length) continue
+    const { error } = await supabase.from('rapport_cards').update({ level_snapshot: level }).in('id', ids).eq('status', 'draft')
+    check(error, 'niveau bijwerken')
+  }
+}
+
 // ---- which parts of a weighted score are still missing ---------------------
 
 /** `missing`: names of the puntenverdeling parts without data; `hasScore`: the line has a result. */

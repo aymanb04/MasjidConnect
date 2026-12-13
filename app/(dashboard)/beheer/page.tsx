@@ -15,6 +15,7 @@ import { DeleteUserButton } from '@/components/features/admin/DeleteUserButton'
 import { ReactivateUserButton } from '@/components/features/admin/ReactivateUserButton'
 import { MoveStudentModal } from '@/components/features/admin/MoveStudentModal'
 import { EditUserModal } from '@/components/features/admin/EditUserModal'
+import { EditClassModal } from '@/components/features/admin/EditClassModal'
 import { ResetPasswordButton } from '@/components/features/admin/ResetPasswordButton'
 import { SendLoginLinkButton } from '@/components/features/admin/SendLoginLinkButton'
 import { ExportUserButton } from '@/components/features/admin/ExportUserButton'
@@ -44,6 +45,7 @@ export default function BeheerPage() {
 
   const [moveStudent, setMoveStudent]         = useState<{ id: string; first_name: string; last_name: string } | null>(null)
   const [editUser, setEditUser]               = useState<any | null>(null)
+  const [editClass, setEditClass]             = useState<any | null>(null)
   const [expandedClass, setExpandedClass]     = useState<string | null>(null)
   const [classStudents, setClassStudents]     = useState<Record<string, any[]>>({})
   const [studentsLoading, setStudentsLoading] = useState<Record<string, boolean>>({})
@@ -276,11 +278,12 @@ export default function BeheerPage() {
                       style={{ backgroundColor: klas.color }}>{klas.name[0]}</div>
                     <div className="flex-1 min-w-0">
                       {/* min-w-0 + truncate: on a phone the group label used to keep its full
-                          width and run under the school year next to it (2026-11-21). */}
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-medium text-sm text-gray-800 flex-shrink-0">{klas.name}</span>
+                          width and run under the school year next to it (2026-11-21).
+                          flex-wrap: no room for it next to the name, then on its own line. */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                        <span className="font-medium text-sm text-gray-800 min-w-0 break-words">{klas.name}</span>
                         {klas.groups?.name && (
-                          <span className="text-xs text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded-full min-w-0 truncate">
+                          <span className="text-xs text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded-full max-w-full truncate">
                             {klas.groups.name}
                           </span>
                         )}
@@ -295,6 +298,13 @@ export default function BeheerPage() {
                   </button>
                   {/* The year is always the active one here; on a phone it only took space. */}
                   <span className="hidden sm:inline text-xs text-gray-400 flex-shrink-0">{klas.school_years?.name}</span>
+                  <button
+                    onClick={() => setEditClass(klas)}
+                    className="p-1.5 text-gray-400 hover:text-primary-600 transition-colors flex-shrink-0"
+                    title="Klas bewerken" aria-label={`Klas bewerken: ${[klas.groups?.name, klas.name].filter(Boolean).join(' · ')}`}
+                  >
+                    <Pencil size={14}/>
+                  </button>
                   <button
                     onClick={() => archiveClass(klas.id, klas.name)}
                     className="p-1.5 text-gray-300 hover:text-red-400 transition-colors flex-shrink-0"
@@ -504,6 +514,16 @@ export default function BeheerPage() {
             user={editUser}
             tenantId={profile.tenant_id!}
             onClose={() => setEditUser(null)}
+            onSaved={loadData}
+          />
+        )}
+
+        {/* Edit class modal — group, subject name, description, colour */}
+        {editClass && (
+          <EditClassModal
+            klas={editClass}
+            tenantId={profile.tenant_id!}
+            onClose={() => setEditClass(null)}
             onSaved={loadData}
           />
         )}
