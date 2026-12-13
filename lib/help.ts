@@ -518,6 +518,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
     keywords: 'klas groep vak nieuw aanmaken niveau',
   },
   {
+    id: 'klas-bewerken', category: 'Klassen en gebruikers', for: ['admin'],
+    title: 'De naam of de groep van een klas veranderen',
+    steps: [
+      'Ga naar Beheer → tabblad Klassen en klik bij de klas op het potloodje ("Klas bewerken").',
+      'Kies een andere Groep, of "+ Nieuwe groep aanmaken…". Je kan ook het Vak, de Beschrijving en de Kleur aanpassen.',
+      'Klik op Opslaan.',
+    ],
+    letOp: [
+      'Leerlingen, leerkrachten, huiswerk, punten en aanwezigheden blijven bij de klas.',
+      'Rapporten in concept krijgen de nieuwe vaknaam en het nieuwe niveau. Gepubliceerde rapporten veranderen niet.',
+      'Dit verandert de hele klas. Moet één leerling naar een andere klas, zie "Een leerling in een andere klas zetten".',
+    ],
+    keywords: 'klas groep vak naam hernoemen wijzigen veranderen verplaatsen niveau',
+  },
+  {
     id: 'gebruiker-toevoegen', category: 'Klassen en gebruikers', for: ['admin'],
     title: 'Een leerling of leerkracht toevoegen',
     steps: [

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
+import { CLASS_COLORS } from '@/lib/class-colors'
 import { Plus, X, Loader2, GraduationCap } from 'lucide-react'
 import { useScrollLock } from '@/lib/hooks/useScrollLock'
 
@@ -23,7 +24,6 @@ export function CreateClassButton({ tenantId, onCreated }: Props) {
     name: '', description: '', school_year_id: '', color: '#1B6B4A',
     group_id: '', new_group_name: '',
   })
-  const colors = ['#1B6B4A','#1E3A5F','#B8861A','#7C3AED','#DC2626','#0891B2','#059669','#D97706']
 
   // Load school years when modal opens
   useEffect(() => {
@@ -237,7 +237,7 @@ export function CreateClassButton({ tenantId, onCreated }: Props) {
               <div>
                 <label className="label">Kleur</label>
                 <div className="flex gap-2 flex-wrap">
-                  {colors.map(c => (
+                  {CLASS_COLORS.map(c => (
                     <button key={c} type="button"
                       onClick={() => setForm(p => ({ ...p, color: c }))}
                       className={`w-8 h-8 rounded-lg transition-all ${form.color === c ? 'ring-2 ring-offset-2 ring-gray-400 scale-110' : 'hover:scale-105'}`}
