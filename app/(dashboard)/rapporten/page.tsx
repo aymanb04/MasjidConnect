@@ -9,7 +9,7 @@ import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-ma
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer, ListChecks } from 'lucide-react'
+import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer, ListChecks, Eye } from 'lucide-react'
 
 type Student = { id: string; first_name: string; last_name: string }
 type CardRow = { id: string; student_id: string; status: 'draft' | 'published'; mode?: RapportMode; kind?: RapportKind }
@@ -505,12 +505,25 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                       <CheckCircle2 size={14} /> Alles publiceren ({drafts.length})
                     </button>
                   )}
+                  {!bulkRunning && Object.values(cards).some(c => c.status === 'published') && (
+                    <Link href="/rapporten/bekeken" className="btn-secondary text-sm flex items-center gap-1.5">
+                      <Eye size={14} /> Wie heeft het bekeken?
+                    </Link>
+                  )}
                   {!bulkRunning && Object.keys(cards).length > 0 && (
                     <a href={`/afdrukken/rapporten?semester=${semester}&kind=${kind}`} target="_blank" rel="noopener"
                       className="btn-secondary text-sm flex items-center gap-1.5">
                       <Printer size={14} /> Afdrukken
                     </a>
                   )}
+                </div>
+              )}
+
+              {profile!.role === 'leerlingenbegeleiding' && Object.values(cards).some(c => c.status === 'published') && (
+                <div className="mb-4">
+                  <Link href="/rapporten/bekeken" className="btn-secondary text-sm inline-flex items-center gap-1.5">
+                    <Eye size={14} /> Wie heeft het bekeken?
+                  </Link>
                 </div>
               )}
 
