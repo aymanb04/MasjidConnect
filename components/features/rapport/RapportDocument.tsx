@@ -126,6 +126,36 @@ export default function RapportDocument({
         .rapport-doc .rp-signs{ display:grid; grid-template-columns:repeat(3,1fr); gap:20px; margin-top:56px; text-align:center; font-size:13px; color:var(--muted); }
         .rapport-doc .rp-signs .rp-slot{ border-top:1px solid var(--ink); padding-top:8px; }
         .rapport-doc .rp-signs small, .rapport-doc .rp-school small{ color:var(--muted); }
+
+        /* Phone screens. The A4 sheet (14mm padding, four meta columns) is wider
+           than a phone; because the document is RTL, the extra width spilled off
+           the LEFT edge, where no horizontal scroll can reach: the school address
+           and the start of every comment were cut off. Screen only, so paper
+           (also printed from a phone) keeps the A4 layout. */
+        @media screen and (max-width: 640px) {
+          .rapport-doc{ padding:14px 12px; }
+          .rapport-doc .rp-head{ flex-wrap:wrap; gap:6px 16px; }
+          .rapport-doc .rp-school{ font-size:12px; line-height:1.5; }
+          .rapport-doc .rp-meta{ grid-template-columns:1fr 1fr; gap:10px 12px; margin:12px 0 14px; }
+          .rapport-doc .rp-meta > div:last-child{ grid-column:span 2; }
+          /* Typed text may break inside a word (a long link); marks and headers never. */
+          .rapport-doc .rp-comment, .rapport-doc .rp-goal-text, .rapport-doc .rp-school{ overflow-wrap:anywhere; }
+          .rapport-doc .rp-result.rp-mark, .rapport-doc .rp-goal-mark{ padding:8px 4px; }
+          .rapport-doc thead th{ padding:8px 6px; font-size:12px; }
+          .rapport-doc thead th .rp-nl{ font-size:11px; }
+          .rapport-doc td{ padding:8px; }
+          .rapport-doc .rp-subject{ width:30%; }
+          .rapport-doc .rp-subject .rp-ar{ font-size:15px; }
+          .rapport-doc .rp-subject .rp-nl2{ font-size:12px; }
+          .rapport-doc .rp-result{ width:20%; font-size:16px; }
+          .rapport-doc .rp-result.rp-mark{ font-size:12px; }
+          .rapport-doc .rp-result.rp-mark .rp-ar{ font-size:14px; }
+          .rapport-doc .rp-goals td{ padding:6px; font-size:12px; }
+          .rapport-doc .rp-goal-text{ width:40%; }
+          .rapport-doc .rp-goal-mark{ width:22%; }
+          .rapport-doc .rp-goal-mark .rp-ar{ font-size:13px; }
+          .rapport-doc .rp-signs{ gap:10px; margin-top:36px; font-size:12px; }
+        }
       `}</style>
 
       <div className="rapport-doc">
