@@ -17,6 +17,8 @@ export const OWNED_TABLES = [
   { table: 'student_notes',        key: 'student_id' },
   { table: 'feedback',             key: 'user_id'    },
   { table: 'tenant_document_acks', key: 'user_id'    },
+  // "Ik heb mijn rapport bekeken" (migration 61): when this pupil confirmed which rapport.
+  { table: 'rapport_card_seen',    key: 'student_id' },
   // Free text about one pupil's progress ("begonnen bij / doel / nu"). It has
   // no use for the school's statistics once the name is gone.
   { table: 'student_goals',        key: 'student_id' },

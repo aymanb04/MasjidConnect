@@ -100,6 +100,7 @@ BEGIN
   INSERT INTO rapport_cards (tenant_id, student_id, school_year_id, semester, kind) VALUES (t, stu, y, 1, 'doelen') RETURNING id INTO dc;
   INSERT INTO rapport_lines (rapport_card_id, class_id) VALUES (dc, c) RETURNING id INTO dl;
   INSERT INTO rapport_goal_marks (rapport_line_id, goal_id, mark) VALUES (dl, gl, 'goed') RETURNING id INTO tmp; PERFORM bench.reg('rapport_goal_marks', tmp, s);
+  INSERT INTO rapport_card_seen (tenant_id, rapport_card_id, student_id, card_published_at) VALUES (t, rc, stu, now()) RETURNING id INTO tmp; PERFORM bench.reg('rapport_card_seen', tmp, s);
 
   INSERT INTO announcements (tenant_id, created_by, title, content, audience, is_published) VALUES (t, adm, 'Welkom', 'Hallo', 'school', true) RETURNING id INTO tmp; PERFORM bench.reg('announcements', tmp, s);
   INSERT INTO calendar_events (tenant_id, title, starts_on, ends_on) VALUES (t, 'Uitstap', '2026-12-12', '2026-12-12') RETURNING id INTO tmp; PERFORM bench.reg('calendar_events', tmp, s);

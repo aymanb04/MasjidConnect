@@ -12,6 +12,9 @@ import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw
 import { recalculateCard, findMissingParts, type MissingParts } from '@/lib/rapport'
 import { MARKS, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { loadGoals, loadGoalMarks, goalLineProblem, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
+import { confirmSeen, seenFor, type SeenRow } from '@/lib/rapport-seen'
+import { format } from 'date-fns'
+import { nl } from 'date-fns/locale'
 
 type Line = {
   id: string; class_id: string; subject_snapshot: string | null
@@ -23,6 +26,7 @@ type Card = {
   semester: 1 | 2; status: 'draft' | 'published'; level_snapshot: string | null
   mode: RapportMode
   kind: RapportKind
+  published_at: string | null
 }
 
 export default function RapportCardPage() {
@@ -47,6 +51,10 @@ export default function RapportCardPage() {
   // Dagelijks werk (migration 58): the classes' goals and the marks per line.
   const [goals, setGoals] = useState<Goal[]>([])
   const [goalMarks, setGoalMarks] = useState<GoalMark[]>([])
+  // The pupil's own "Ik heb mijn rapport bekeken" (migration 61).
+  const [seen, setSeen] = useState<SeenRow | null>(null)
+  const [seenBusy, setSeenBusy] = useState(false)
+  const [seenErr, setSeenErr] = useState('')
 
   const isAdmin = profile ? ['admin', 'super_admin'].includes(profile.role) : false
   const isOwner = profile && card ? card.student_id === profile.id : false
@@ -63,11 +71,19 @@ export default function RapportCardPage() {
     const supabase = getSupabase()
 
     const { data: c, error: cErr } = await supabase.from('rapport_cards')
-      .select('id, tenant_id, student_id, school_year_id, semester, status, level_snapshot, mode, kind')
+      .select('id, tenant_id, student_id, school_year_id, semester, status, level_snapshot, mode, kind, published_at')
       .eq('id', cardId).maybeSingle()
     if (cErr) { console.error(cErr); setLoadErr(cErr); setLoading(false); return }
     if (!c) { setNotFound(true); setLoading(false); return }
     setCard(c as Card)
+
+    setSeen(null)
+    if (c.student_id === profile!.id && c.status === 'published') {
+      const { data: sr, error: srErr } = await supabase.from('rapport_card_seen')
+        .select('rapport_card_id, student_id, card_published_at, seen_at').eq('rapport_card_id', c.id)
+      if (srErr) console.error(srErr)   // the rapport still shows; the button just offers to confirm
+      setSeen(seenFor(c as Card, sr ?? []))
+    }
 
     const [{ data: ln, error: lnErr }, { data: st, error: stErr }, { data: tn, error: tnErr }, { data: yr, error: yrErr }] = await Promise.all([
       supabase.from('rapport_lines').select('id, class_id, subject_snapshot, result, comment, mark, done_at')
@@ -210,6 +226,20 @@ export default function RapportCardPage() {
       setSaveMsg({ kind: 'err', text: `Bijwerken mislukt: ${e.message || 'onbekende fout'}` })
     }
     setSaving(false)
+  }
+
+  // The pupil's own confirmation; a repeat (other tab) counts as done too.
+  async function markSeen() {
+    if (!card?.published_at) return
+    setSeenBusy(true); setSeenErr('')
+    try {
+      await confirmSeen(card)
+      setSeen({ rapport_card_id: card.id, student_id: card.student_id, card_published_at: card.published_at, seen_at: new Date().toISOString() })
+    } catch (e) {
+      console.error(e)
+      setSeenErr('Bevestigen is niet gelukt. Probeer het opnieuw.')
+    }
+    setSeenBusy(false)
   }
 
   async function togglePublish() {
@@ -463,6 +493,24 @@ export default function RapportCardPage() {
           goalSubjects={goalSubjects}
         />
       </ScrollX>
+
+      {isOwner && card.status === 'published' && (
+        <div className="card px-4 py-3 mt-4 no-print">
+          {seen ? (
+            <p className="flex items-center gap-1.5 text-sm text-green-700">
+              <CircleCheck size={15} /> Bekeken op {format(new Date(seen.seen_at), 'd MMMM yyyy', { locale: nl })}
+            </p>
+          ) : (
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <p className="text-sm text-gray-600">Bekijk je rapport samen met je ouders. Klaar? Laat het de school weten.</p>
+              <button type="button" onClick={markSeen} disabled={seenBusy} className="btn-primary text-sm flex items-center gap-1.5">
+                {seenBusy ? <Loader2 size={14} className="animate-spin" /> : <CircleCheck size={14} />} Ik heb mijn rapport bekeken
+              </button>
+            </div>
+          )}
+          {seenErr && <p role="alert" className="text-sm text-red-600 mt-2">{seenErr}</p>}
+        </div>
+      )}
     </div>
   )
 }

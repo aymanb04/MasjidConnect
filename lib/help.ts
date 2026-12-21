@@ -423,6 +423,22 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: 'fout rapport wijzigen terugzetten concept',
   },
+  {
+    id: 'rapport-bekeken', category: 'Rapport', for: ['admin'],
+    title: 'Zien wie het rapport nog niet bekeken heeft',
+    steps: [
+      'Ga naar Rapporten en klik op "Wie heeft het bekeken?".',
+      'Kies het soort rapport en het semester. Je ziet hoeveel leerlingen het rapport bekeken hebben.',
+      'Bij wie het nog niet bekeken heeft, staan het telefoonnummer en het e-mailadres van de ouders uit het dossier. Tik erop om te bellen of te mailen.',
+      'Met "E-mailadressen ouders kopiëren" plak je ze in Bcc in je eigen mailprogramma.',
+    ],
+    letOp: [
+      'Een leerling bevestigt op het eigen account dat het rapport bekeken is. Het is geen handtekening van de ouders.',
+      '"Nooit ingelogd" betekent dat de leerling nog nooit in de app geweest is: dan is de pop-up ook nooit verschenen.',
+      'Zet je een rapport terug naar concept en publiceer je het opnieuw, dan moet de leerling het opnieuw bevestigen.',
+    ],
+    keywords: 'rapport bekeken gezien gelezen bevestigd ouders contact bellen mailen nooit ingelogd',
+  },
 
   // ── Lesmateriaal en communicatie ────────────────────────────────────────
   {
@@ -746,6 +762,19 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Te laat? Je kan nog indienen, maar er staat dan "Te laat ingediend" bij.',
     ],
     keywords: 'taak indienen uploaden foto opdracht inleveren',
+  },
+  {
+    id: 'rapport-bevestigen', category: 'Voor leerlingen en ouders', for: ['student'],
+    title: 'Je rapport bekijken en bevestigen',
+    steps: [
+      'Staat er een nieuw rapport klaar, dan krijg je een melding in de app. Klik op "Bekijk mijn rapport". Je vindt het ook altijd onder Rapporten.',
+      'Bekijk het rapport samen met je ouders.',
+      'Klik onderaan op "Ik heb mijn rapport bekeken". De school ziet dan dat het rapport bekeken is.',
+    ],
+    letOp: [
+      'Klik je op "Later", dan komt de melding terug de volgende keer dat je de app opent.',
+    ],
+    keywords: 'rapport bekijken bevestigen melding pop-up ouders',
   },
   {
     id: 'punten-bekijken', category: 'Voor leerlingen en ouders', for: ['student'],
