@@ -185,7 +185,9 @@ export function LessonsOverview({ profile }: { profile: { id: string; role: stri
                 <li key={i} className="text-sm flex gap-2">
                   <span className="tabular-nums text-gray-600 flex-shrink-0">{r.start}–{r.end}</span>
                   <span className="text-gray-800 min-w-0">
-                    {showGroup && r.groupName ? <span className="text-gray-500">{r.groupName} · </span> : null}
+                    {/* Not when the class name already starts with it ("Groep 1 · Groep 1 Arabisch"). */}
+                    {showGroup && r.groupName && !r.className.toLowerCase().startsWith(r.groupName.toLowerCase())
+                      ? <span className="text-gray-500">{r.groupName} · </span> : null}
                     {r.className}{r.location ? <span className="text-gray-500"> · {r.location}</span> : null}
                   </span>
                 </li>
