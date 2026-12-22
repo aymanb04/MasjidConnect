@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 // Puntenverdeling: how the final mark for one class is put together.
 //
 // De Kroon asked whether "huiswerk 25% / progressie 40% / examen 30% /
@@ -166,7 +167,7 @@ export default function PuntenverdelingPage() {
     const { error: insErr } = await supabase.from('grade_categories').insert(payload)
     if (insErr) { setErr('Kopiëren mislukt: ' + insErr.message); setCopying(false); return }
     setCopying(false); setCopyTo(new Set())
-    alert(`Puntenverdeling gekopieerd naar ${ids.length} klas${ids.length === 1 ? '' : 'sen'}.`)
+    toast(`Puntenverdeling gekopieerd naar ${ids.length} klas${ids.length === 1 ? '' : 'sen'}.`, 'success')
   }
 
   if (profileLoading || loading) return <PageLoader />

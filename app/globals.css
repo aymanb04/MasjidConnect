@@ -129,6 +129,12 @@
 /* Framer Motion layout animations */
 .layout-enter { animation: slideUp 0.25s ease-out; }
 
+/* In-app message (components/ui/Toaster.tsx) drops in from the top. */
+@media (prefers-reduced-motion: no-preference) {
+  .toast-in { animation: toast-in .22s ease-out both; }
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
 /* Raakvlakken op een telefoon.
  *
  * Gemeten op 2026-09-30 met een iPhone 13-viewport: /beheer had 118 knoppen van
