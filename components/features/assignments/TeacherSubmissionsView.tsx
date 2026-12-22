@@ -51,8 +51,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
   const [savedTask, setSavedTask]   = useState<Set<string>>(new Set())
   const [converting, setConverting] = useState(false)
   // Pupils with a task here who are no longer in the class. RLS refuses their
-  // score, and the teacher only saw "Opslaan mislukt" (2026-12-20: a pupil with
-  // two accounts, the task on the one that had been taken out of the class).
+  // score, and the teacher used to see only "Opslaan mislukt".
   const [leftClass, setLeftClass] = useState<Set<string>>(new Set())
   const [rowErr, setRowErr]       = useState<Record<string, string>>({})
 
