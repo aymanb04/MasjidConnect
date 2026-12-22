@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel } from '@/lib/utils'
+import { getDeadlineLabel, dueInfo, formatDate, type DueBucket } from '@/lib/utils'
 import { BookOpen, FileText, GraduationCap, Users, Clock, CheckCircle2, AlertCircle, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { AnnouncementsCard } from '@/components/features/announcements/AnnouncementsCard'
@@ -12,6 +12,13 @@ import { AttendanceAlertsCard } from '@/components/features/attendance/Attendanc
 import { StudentNotesCard } from '@/components/features/notes/StudentNotesCard'
 import { RecentNotesCard } from '@/components/features/notes/RecentNotesCard'
 import { WeekSummaryCard } from '@/components/features/weekly/WeekSummaryCard'
+
+const DUE_GROUPS: { bucket: DueBucket; title: string; head: string; dot: string; row: string; when: string }[] = [
+  { bucket: 'late',  title: 'Te laat',         head: 'text-red-600',   dot: 'bg-red-500',   row: 'border-red-200 bg-red-50/40', when: 'text-red-600' },
+  { bucket: 'week',  title: 'Deze week',       head: 'text-amber-700', dot: 'bg-amber-500', row: 'border-border',               when: 'text-amber-700' },
+  { bucket: 'later', title: 'Later',           head: 'text-gray-600',  dot: 'bg-gray-400',  row: 'border-border',               when: 'text-gray-600' },
+  { bucket: 'none',  title: 'Zonder deadline', head: 'text-gray-500',  dot: 'bg-gray-300',  row: 'border-border',               when: 'text-gray-500' },
+]
 
 export default function DashboardPage() {
   const { profile, loading: profileLoading } = useProfile()
@@ -102,13 +109,39 @@ export default function DashboardPage() {
           {!assignments?.length ? (
             <div className="text-center py-8"><CheckCircle2 size={32} className="mx-auto mb-2 text-green-400"/><p className="text-sm text-gray-400">Geen openstaand huiswerk!</p></div>
           ) : (
-            <div className="space-y-2">
-              {assignments.map((a: any) => { const dl = getDeadlineLabel(a.due_date, { canBeLate: a.needs_upload === true }); return (
-                <Link key={a.id} href={`/huiswerk/${a.id}`} className="flex items-center justify-between p-3.5 rounded-xl border border-border hover:border-primary-200 hover:bg-primary-50/30 transition-all group">
-                  <div><div className="font-medium text-gray-800 text-sm group-hover:text-primary-700">{a.title}</div><div className="text-xs text-gray-400">{a.classes?.name}</div></div>
-                  <span className={`text-xs font-medium ${dl.color}`}>{dl.label}</span>
-                </Link>
-              )})}
+            /* Grouped by when it is due, soonest first: a pupil (and the parent
+               next to them) sees what is for this week without reading dates. */
+            <div className="space-y-5">
+              {DUE_GROUPS.map(g => {
+                const items = assignments
+                  .map((a: any) => ({ a, due: dueInfo(a.due_date, a.needs_upload === true) }))
+                  .filter((x: any) => x.due.bucket === g.bucket)
+                  .sort((x: any, y: any) => (x.a.due_date ?? '9').localeCompare(y.a.due_date ?? '9'))
+                if (!items.length) return null
+                return (
+                  <section key={g.bucket}>
+                    <h3 className={`mb-2 flex items-center gap-1.5 text-xs font-semibold ${g.head}`}>
+                      <span className={`h-2 w-2 rounded-full ${g.dot}`} aria-hidden /> {g.title}
+                    </h3>
+                    <div className="space-y-2">
+                      {items.map(({ a, due }: any) => { const dl = getDeadlineLabel(a.due_date, { canBeLate: a.needs_upload === true }); return (
+                        <Link key={a.id} href={`/huiswerk/${a.id}`} className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border hover:border-primary-200 hover:bg-primary-50/30 transition-all group ${g.row}`}>
+                          <div className="min-w-0">
+                            <div className="font-medium text-gray-800 text-sm group-hover:text-primary-700">{a.title}</div>
+                            <div className="text-xs text-gray-400">{a.classes?.name}</div>
+                          </div>
+                          {a.due_date ? (
+                            <div className="flex-shrink-0 text-right">
+                              <div className={`text-xs font-semibold ${g.when}`}>{due.text}</div>
+                              <div className="text-[11px] text-gray-400">{formatDate(a.due_date)}</div>
+                            </div>
+                          ) : <span className={`text-xs font-medium ${dl.color}`}>{dl.label}</span>}
+                        </Link>
+                      )})}
+                    </div>
+                  </section>
+                )
+              })}
             </div>
           )}
         </div>
