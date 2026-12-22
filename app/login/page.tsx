@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2, ArrowBigUpDash } from 'lucide-react'
 import { MeemMark } from '@/components/ui/MeemMark'
 import { cn } from '@/lib/utils'
 import Link from "next/link";
@@ -13,6 +13,9 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState('')
+  const [capsLock, setCapsLock] = useState(false)
+  const [shake, setShake]       = useState(false)
+  const caps = (e: React.KeyboardEvent) => setCapsLock(e.getModifierState?.('CapsLock') ?? false)
   const emailRef    = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
 
@@ -44,6 +47,7 @@ export default function LoginPage() {
 
     if (error) {
       setError('Ongeldig e-mailadres of wachtwoord. Probeer opnieuw.')
+      setShake(true)
       setLoading(false)
       return
     }
@@ -96,10 +100,11 @@ export default function LoginPage() {
             <h1 className="text-2xl font-semibold text-gray-900">Welkom terug</h1>
             <p className="text-gray-500 mt-1.5 text-sm">Log in op uw account om door te gaan.</p>
           </div>
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className={cn('space-y-4', shake && 'shake-once')} onAnimationEnd={() => setShake(false)}>
             <div>
               <label className="label" htmlFor="email">E-mailadres</label>
               <input id="email" ref={emailRef} type="email" value={email} onChange={e => setEmail(e.target.value)}
+                onKeyDown={caps} onKeyUp={caps}
                 placeholder="naam@moskee.be" required autoComplete="email"
                 className={cn('input', error && 'border-red-400')} />
             </div>
@@ -108,17 +113,29 @@ export default function LoginPage() {
               <div className="relative">
                 <input id="password" ref={passwordRef} type={showPass ? 'text' : 'password'} value={password}
                   onChange={e => setPassword(e.target.value)} placeholder="••••••••" required
+                  onKeyDown={caps} onKeyUp={caps} onBlur={() => setCapsLock(false)}
                   autoComplete="current-password" className={cn('input pr-10', error && 'border-red-400')} />
                 <button type="button" onClick={() => setShowPass(!showPass)}
+                  aria-label={showPass ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors">
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              {capsLock && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-700">
+                  <ArrowBigUpDash size={14} /> Caps Lock staat aan
+                </p>
+              )}
             </div>
             {error && (
-              <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl">
-                <span className="text-red-500 text-xs">⚠</span>
-                <p className="text-red-600 text-sm">{error}</p>
+              <div role="alert" className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-xl">
+                <span className="text-red-500 text-xs mt-0.5">⚠</span>
+                <div>
+                  <p className="text-red-600 text-sm">{error}</p>
+                  {/* Pupils log in with an address the school made for them, which
+                      often has no mailbox: "Reset via e-mail" never reaches them. */}
+                  <p className="text-red-500/90 text-xs mt-1">Leerling? Vraag het bestuur van je school om een nieuw wachtwoord.</p>
+                </div>
               </div>
             )}
             <button type="submit" disabled={loading || !email || !password} className="btn-primary w-full justify-center h-11 mt-2">
