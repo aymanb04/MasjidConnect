@@ -103,7 +103,7 @@ export default function WeekoverzichtPage() {
         <button type="button" onClick={() => setStart(s => addWeeks(s, 1))} disabled={isCurrent} className="btn-secondary p-2.5 disabled:opacity-30" aria-label="Volgende week"><ChevronRight size={16} /></button>
       </div>
 
-      {loading ? <PageLoader /> : error ? <LoadError error={error} onRetry={load} /> : !week || !week.classes.length ? (
+      {loading ? <PageLoader withHeader={false} /> : error ? <LoadError error={error} onRetry={load} /> : !week || !week.classes.length ? (
         <div className="card p-6 text-sm text-gray-500">Er zijn geen klassen met leerlingen in deze week.</div>
       ) : (
         <>
