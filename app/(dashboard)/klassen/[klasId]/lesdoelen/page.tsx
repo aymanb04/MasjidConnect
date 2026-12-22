@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 // Lesdoelen of one class (migration 58), and marking them for the rapport
 // "dagelijks werk". De Kroon asked for it on 2026-12-03: per level a list of
 // goals each semester, and per pupil and goal Uitstekend / Goed / Voldoende /
@@ -180,7 +181,7 @@ export default function LesdoelenPage() {
   async function copyFromOtherSemester() {
     const other = await loadGoals([klasId], semester === 1 ? 2 : 1).catch(e => { console.error(e); return null })
     if (!other) { setMsg({ kind: 'err', text: 'Lesdoelen van het andere semester laden mislukt.' }); return }
-    if (!confirm(`De ${other.length} lesdoelen van semester ${semester === 1 ? 2 : 1} overnemen in semester ${semester}? Je kan ze daarna nog aanpassen.`)) return
+    if (!await ask(`De ${other.length} lesdoelen van semester ${semester === 1 ? 2 : 1} overnemen in semester ${semester}? Je kan ze daarna nog aanpassen.`)) return
     await addGoals(other.map(g => g.text))
   }
 
@@ -215,7 +216,7 @@ export default function LesdoelenPage() {
 
   async function remove(g: Goal) {
     const used = marks.filter(m => m.goal_id === g.id && m.mark).length
-    if (!confirm(`Lesdoel "${g.text}" verwijderen?` +
+    if (!await ask(`Lesdoel "${g.text}" verwijderen?` +
       (used ? `\n\nEr ${used === 1 ? 'staat al 1 beoordeling' : `staan al ${used} beoordelingen`} op. Die verdwijnen van de concepten. Gepubliceerde rapporten blijven zoals ze zijn.` : ''))) return
     setBusy(true); setMsg(null)
     const { data, error } = await getSupabase().from('rapport_goals').delete().eq('id', g.id).select('id')

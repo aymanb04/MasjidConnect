@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 // Puntenverdeling: how the final mark for one class is put together.
 //
 // De Kroon asked whether "huiswerk 25% / progressie 40% / examen 30% /
@@ -146,7 +147,7 @@ export default function PuntenverdelingPage() {
   }
 
   async function clearAll() {
-    if (!confirm('Puntenverdeling verwijderen? Deze klas gebruikt dan weer het gewone gemiddelde over huiswerk en toetsen.')) return
+    if (!await ask('Puntenverdeling verwijderen? Deze klas gebruikt dan weer het gewone gemiddelde over huiswerk en toetsen.')) return
     setSaving(true); setErr(null)
     const { error } = await supabase.from('grade_categories').delete().eq('class_id', klasId)
     if (error) { setErr('Verwijderen mislukt: ' + error.message); setSaving(false); return }

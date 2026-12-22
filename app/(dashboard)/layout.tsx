@@ -10,6 +10,7 @@ import { SchoolLogo } from '@/components/ui/SchoolLogo'
 import { TENANT_UPDATED } from '@/components/features/admin/LogoUploader'
 import { FeedbackButton } from '@/components/features/feedback/FeedbackButton'
 import { RapportSeenPrompt } from '@/components/features/rapport/RapportSeenPrompt'
+import { AskHost } from '@/components/ui/AskHost'
 import type { Tenant } from '@/lib/types'
 import { Menu } from 'lucide-react'
 
@@ -119,6 +120,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             {/* Floating feedback button — visible on all dashboard pages */}
             <FeedbackButton />
+            <AskHost />
 
             {/* A published rapport the pupil has not confirmed yet (migration 61). */}
             {profile.role === 'student' && profile.tenant_id && (

@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 // Oudercontact, made easier (2026-12-02, migration 57).
 //
 // The pupil still books on the parent's behalf: the parent knows when they can
@@ -88,7 +89,7 @@ function PupilView({ profile }: { profile: any }) {
     load()
   }
   async function cancel(id: string) {
-    if (!confirm('Dit gesprek annuleren?')) return
+    if (!await ask('Dit gesprek annuleren?')) return
     setBusy(id); setMsg(null)
     const { error } = await supabase.from('oudercontact_bookings').delete().eq('id', id)
     setBusy(null)
@@ -400,7 +401,7 @@ function StaffView({ profile }: { profile: any }) {
                           className="no-print p-1 text-gray-400 hover:text-red-500" aria-label={`Inschrijving van ${pupilName[x.student_id] ?? 'leerling'} annuleren`}><X size={14} /></button>
                       ))}
                       {!b.length && (
-                        <button onClick={() => { if (confirm('Dit moment verwijderen?')) act(s.id, () => supabase.from('oudercontact_slots').delete().eq('id', s.id)) }}
+                        <button onClick={async () => { if (await ask('Dit moment verwijderen?')) act(s.id, () => supabase.from('oudercontact_slots').delete().eq('id', s.id)) }}
                           className="no-print p-1 text-gray-400 hover:text-red-500" aria-label={`Moment ${hhmm(s.starts_at)} verwijderen`}><Trash2 size={14} /></button>
                       )}
                     </li>

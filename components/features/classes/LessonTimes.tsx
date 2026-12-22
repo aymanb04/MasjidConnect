@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 // The weekly lesson times (class_sessions). They used to have their own page,
 // Rooster; since 2026-12-02 they live where they belong:
 //   - ClassLessonTimes: on the class page; the admin adds and removes them here.
@@ -47,7 +48,7 @@ export function ClassLessonTimes({ classId, tenantId, canEdit }: { classId: stri
   }
 
   async function remove(id: string) {
-    if (!confirm('Dit lesmoment verwijderen?')) return
+    if (!await ask('Dit lesmoment verwijderen?')) return
     const { error } = await getSupabase().from('class_sessions').delete().eq('id', id)
     if (error) { console.error(error); setErr('Verwijderen mislukt. Probeer het opnieuw.'); return }
     setRows(r => (r ?? []).filter(s => s.id !== id))

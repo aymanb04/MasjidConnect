@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -226,7 +227,7 @@ export default function DossierDetailPage() {
   // checking the result — so an RLS refusal looked exactly like a success until
   // the next reload brought the note back.
   async function deleteNote(id: string) {
-    if (!confirm('Deze notitie verwijderen? Dit kan niet ongedaan worden gemaakt.')) return
+    if (!await ask('Deze notitie verwijderen? Dit kan niet ongedaan worden gemaakt.')) return
     const { error: err } = await supabase.from('student_notes').delete().eq('id', id)
     if (err) {
       console.error(err)
@@ -243,7 +244,7 @@ export default function DossierDetailPage() {
   // uitzien als een geslaagde wijziging.
   async function toggleNoteVisibility(note: any) {
     const next = !note.visible_to_student
-    if (next && !confirm(
+    if (next && !await ask(
       'Deze nota zichtbaar maken voor de leerling? Wie op de login van de ' +
       'leerling zit -- bij jongere kinderen de ouder -- kan ze dan lezen.'
     )) return
@@ -294,7 +295,7 @@ export default function DossierDetailPage() {
   }
 
   async function deleteDocument(doc: any) {
-    if (!confirm(`Document "${doc.file_name}" verwijderen?`)) return
+    if (!await ask(`Document "${doc.file_name}" verwijderen?`)) return
     // Row first: if the DB delete is refused the file must stay, otherwise the
     // record would point at an object that no longer exists.
     const { error: rowErr } = await supabase.from('student_documents').delete().eq('id', doc.id)

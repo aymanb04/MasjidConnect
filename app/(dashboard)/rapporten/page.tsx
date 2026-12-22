@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -179,7 +180,7 @@ export default function RapportenPage() {
   async function changeMode(next: RapportMode) {
     if (next === mode) return
     const publishedCount = Object.values(cards).filter(c => c.status === 'published').length
-    if (!confirm(next === 'mark'
+    if (!await ask(next === 'mark'
       ? 'Op het rapport voortaan een beoordeling zetten (Uitstekend, Goed, Voldoende, Onvoldoende) in plaats van een score?\n\nConcepten gaan mee over; leerkrachten kiezen per vak een beoordeling. ' +
         'Bij Voldoende en Onvoldoende is commentaar verplicht.' + (publishedCount ? ' Gepubliceerde rapporten blijven zoals ze zijn.' : '')
       : 'Op het rapport voortaan weer de score uit de puntenlijst zetten?\n\nConcepten gaan mee over. Al gekozen beoordelingen blijven bewaard, maar staan niet op het rapport.' +
@@ -243,7 +244,7 @@ export default function RapportenPage() {
   }
 
   async function handleBulk() {
-    if (!confirm(mode === 'mark'
+    if (!await ask(mode === 'mark'
       ? 'Rapporten aanmaken voor alle leerlingen zonder rapport? Daarna kiest elke leerkracht per vak een beoordeling.'
       : 'Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
     // A pupil without classes this year is expected (skipped); anything else is
@@ -257,7 +258,7 @@ export default function RapportenPage() {
   // last grades are in, before teachers write their comments.
   async function handleRecalcAll() {
     if (!year) return
-    if (!confirm(
+    if (!await ask(
       `De scores van ${drafts.length} ${drafts.length === 1 ? 'concept' : 'concepten'} opnieuw berekenen uit de puntenlijst?
 
 ` +
@@ -282,7 +283,7 @@ export default function RapportenPage() {
     try {
       partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, semester }))))
     } catch (e) { console.error(e); partialErr = true }
-    if (!confirm(
+    if (!await ask(
       `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
       // Without this the warning below silently vanished on a failed check.
       (emptyErr ? `\n\nLet op: kon niet controleren of er vakken zonder score zijn.` : '') +
@@ -316,7 +317,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
       setErr(`Geen enkel concept is klaar om te publiceren: elk heeft nog een vak zonder beoordeling of zonder verplicht commentaar.`)
       return
     }
-    if (!confirm(
+    if (!await ask(
       `${ready.length} ${ready.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
       (waiting ? `\n\n${waiting} ${waiting === 1 ? 'rapport is' : 'rapporten zijn'} nog niet klaar (vak zonder beoordeling of zonder verplicht commentaar) en ${waiting === 1 ? 'blijft' : 'blijven'} concept.` : '') +
       (open ? `\n\nLet op: bij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '')
@@ -338,7 +339,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
       const p = progress(cards[s.id].id)
       return p && p.done < p.total
     }).length
-    if (!confirm(
+    if (!await ask(
       `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} dagelijks werk publiceren? Leerlingen en ouders zien ze dan meteen.` +
       `\n\nRapporten die nog niet klaar zijn (lesdoel zonder beoordeling, Onvoldoende zonder commentaar of geen algemeen commentaar) blijven concept.` +
       (open ? `\n\nBij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '')

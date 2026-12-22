@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 // Upload a school's logo: pick a file, see it in every place it will appear,
 // choose the background, save. The image work happens here, in the browser
 // (lib/logo-image.ts); /api/tenant/logo stores the two PNGs in our own bucket.
@@ -81,7 +82,7 @@ export default function LogoUploader({ schoolName, current, tenantId, onSaved }:
   }
 
   async function remove() {
-    if (!confirm('Het logo verwijderen? In de app en op nieuwe rapporten staat dan weer alleen de naam van de school.')) return
+    if (!await ask('Het logo verwijderen? In de app en op nieuwe rapporten staat dan weer alleen de naam van de school.')) return
     setError(''); setDone(''); setBusy('delete')
     try {
       const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
