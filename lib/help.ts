@@ -558,6 +558,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Klik op Uitnodiging sturen. De persoon krijgt een mail om een wachtwoord te kiezen.',
     ],
     letOp: [
+      'Staat er "Bestaat deze persoon al?", kijk dan eerst of die persoon al een account heeft. Twee accounts voor één leerling geven verloren huiswerk en punten.',
       'Volgt een leerling niet alle vakken van zijn groep, haal hem daarna uit de vakken die hij niet volgt (zie "Een leerling in een andere klas zetten").',
       'De hele school in één keer inladen doet MasjidConnect. Bezorg ons de lijst.',
       'Een e-mailadres kan je later niet zelf veranderen. Vraag het aan MasjidConnect.',
