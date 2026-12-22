@@ -1,7 +1,6 @@
 // "Lijkt op een bestaande gebruiker": catches a second account for the same
-// person before it is made. On 2026-12-20 one pupil had two active accounts for
-// two months (two spellings of the surname, one letter doubled), and her
-// per-pupil homework went to the account she never used.
+// person before it is made. Two spellings of one name give two accounts, and
+// homework or scores then land on the account that is not used.
 //
 // Pure functions: no Supabase here, so the matching can be tested on its own.
 
