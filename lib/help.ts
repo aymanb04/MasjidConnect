@@ -600,13 +600,14 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Klik op "Nooit ingelogd" om alleen die mensen te zien.',
       'Bij een leerkracht of iemand van het bestuur: klik op het envelopje (Nieuwe link sturen) → OK.',
       'De persoon krijgt een mail met een link om een wachtwoord te kiezen en in te loggen.',
+      'Een lijst nodig? Klik onder de zoekbalk op "Excel" voor een bestand, of op "PDF / afdrukken" en kies daar "Opslaan als PDF". Je krijgt precies wie er op dat moment in de lijst staat.',
     ],
     letOp: [
       'Een leerling krijgt geen mail (het schooladres ontvangt geen post). Geef een leerling een nieuw wachtwoord met het sleuteltje.',
       'Komt de mail niet aan? Kijk samen in de map Ongewenst, of geef een nieuw wachtwoord met het sleuteltje.',
       'Je kan ongeveer één link per minuut naar dezelfde persoon sturen.',
     ],
-    keywords: 'nooit ingelogd uitnodiging opnieuw link mail inloggen leerkracht',
+    keywords: 'nooit ingelogd uitnodiging opnieuw link mail inloggen leerkracht exporteren excel pdf lijst afdrukken',
   },
   {
     id: 'nieuw-wachtwoord', category: 'Klassen en gebruikers', for: ['admin'],

@@ -7,7 +7,7 @@ import { sortClasses } from '@/lib/class-order'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { getRoleBadge, formatDate } from '@/lib/utils'
-import { Users, GraduationCap, Mail, Shield, Archive, ChevronDown, ChevronRight, X, Loader2, Search, CalendarDays, ArrowLeftRight, Pencil, Image as ImageIcon } from 'lucide-react'
+import { Users, GraduationCap, Mail, Shield, Archive, ChevronDown, ChevronRight, X, Loader2, Search, CalendarDays, ArrowLeftRight, Pencil, Image as ImageIcon, FileSpreadsheet, Printer } from 'lucide-react'
 import Link from 'next/link'
 import { InviteUserButton } from '@/components/features/admin/InviteUserButton'
 import { CreateClassButton } from '@/components/features/admin/CreateClassButton'
@@ -20,6 +20,7 @@ import { ResetPasswordButton } from '@/components/features/admin/ResetPasswordBu
 import { SendLoginLinkButton } from '@/components/features/admin/SendLoginLinkButton'
 import { ExportUserButton } from '@/components/features/admin/ExportUserButton'
 import { PROFILE_COLUMNS, withContacts } from '@/lib/profile-contacts'
+import { filterUsers, neverSignedIn, loadGroupsByStudent, exportRows, toCsv, exportFileName } from '@/lib/user-list'
 import LogoUploader from '@/components/features/admin/LogoUploader'
 
 type BeheerTab = 'gebruikers' | 'klassen' | 'uitnodigingen' | 'school'
@@ -39,6 +40,7 @@ export default function BeheerPage() {
   const [archivedLoading, setArchivedLoading] = useState(false)
   const [userSearch, setUserSearch]           = useState('')
   const [roleFilter, setRoleFilter]           = useState('all')
+  const [exporting, setExporting]             = useState(false)
   // id -> last sign-in (null = never), from /api/user/sign-in-status. Missing
   // (still loading or the call failed) shows no badge rather than a wrong one.
   const [lastSignIn, setLastSignIn]           = useState<Record<string, string | null> | null>(null)
@@ -174,18 +176,28 @@ export default function BeheerPage() {
   const students   = users.filter(u => u.role === 'student')
   const admins     = users.filter(u => u.role === 'admin')
   const counselors = users.filter(u => u.role === 'leerlingenbegeleiding')
-  const neverIn = (u: any) => !!lastSignIn && u.id in lastSignIn && lastSignIn[u.id] === null
+  const neverIn = (u: any) => neverSignedIn(u, lastSignIn)
   const never      = users.filter(neverIn)
 
-  const filteredUsers = users.filter(u => {
-    if (roleFilter === 'never') { if (!neverIn(u)) return false }
-    else if (roleFilter !== 'all' && u.role !== roleFilter) return false
-    if (userSearch) {
-      const q = userSearch.toLowerCase()
-      return `${u.first_name} ${u.last_name}`.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q)
+  const filteredUsers = filterUsers(users, roleFilter, userSearch, lastSignIn)
+
+  // Excel: built here from what is on screen, plus each pupil's group.
+  async function exportCsv() {
+    setExporting(true)
+    try {
+      const groups = await loadGroupsByStudent(supabase, profile!.tenant_id)
+      const blob = new Blob([toCsv(exportRows(filteredUsers, lastSignIn, groups))], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = exportFileName(roleFilter, 'csv')
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch (e) {
+      console.error(e); alert('Exporteren is niet gelukt. Probeer het opnieuw.')
     }
-    return true
-  })
+    setExporting(false)
+  }
+  const printHref = `/afdrukken/gebruikers?${new URLSearchParams({ rol: roleFilter, ...(userSearch.trim() ? { q: userSearch.trim() } : {}) })}`
   const filteredArchived = archivedUsers.filter(u => {
     if (!userSearch) return true
     const q = userSearch.toLowerCase()
@@ -401,6 +413,19 @@ export default function BeheerPage() {
                 Gearchiveerd
               </button>
             </div>
+            {filteredUsers.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                <span>Deze {filteredUsers.length === 1 ? 'persoon' : `${filteredUsers.length} personen`} exporteren:</span>
+                <button onClick={exportCsv} disabled={exporting}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border text-gray-600 hover:text-gray-800 hover:bg-gray-50 disabled:opacity-50">
+                  {exporting ? <Loader2 size={13} className="animate-spin"/> : <FileSpreadsheet size={13}/>} Excel
+                </button>
+                <a href={printHref} target="_blank" rel="noopener"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border text-gray-600 hover:text-gray-800 hover:bg-gray-50">
+                  <Printer size={13}/> PDF / afdrukken
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Active user list */}
