@@ -17,7 +17,7 @@ import { Printer, Loader2 } from 'lucide-react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PROFILE_COLUMNS, withContacts } from '@/lib/profile-contacts'
-import { ROLE_FILTERS, filterUsers, loadGroupsByStudent, exportRows, EXPORT_HEADERS, type ExportRow, type SignIns } from '@/lib/user-list'
+import { ROLE_FILTERS, filterUsers, loadGroupsByStudent, loadParentContacts, exportRows, exportHeaders, exportCells, type ExportRow, type SignIns } from '@/lib/user-list'
 
 // A long address may wrap, but only before the @, never in the middle of a name.
 function mailParts(email: string) {
@@ -32,6 +32,7 @@ export default function GebruikersAfdrukkenPage() {
   const [loading, setLoading] = useState(true)
   const [head, setHead] = useState({ school: '', filter: '', search: '' })
   const [rows, setRows] = useState<ExportRow[]>([])
+  const [withParents, setWithParents] = useState(false)
 
   useEffect(() => {
     if (profileLoading) return
@@ -46,6 +47,7 @@ export default function GebruikersAfdrukkenPage() {
     const params = new URLSearchParams(window.location.search)
     const role = ROLE_FILTERS.some(f => f.key === params.get('rol')) ? params.get('rol')! : 'all'
     const search = params.get('q') ?? ''
+    const parentsWanted = params.get('ouders') === '1'
     const tid = profile!.tenant_id
 
     const [{ data: u, error: uErr }, { data: tenant, error: tErr }] = await Promise.all([
@@ -64,9 +66,14 @@ export default function GebruikersAfdrukkenPage() {
     if (!res.ok) throw new Error(`sign-in-status ${res.status}`)
     const signIns: SignIns = (await res.json()).lastSignIn ?? null
 
-    const groups = await loadGroupsByStudent(supabase, tid)
     const list = filterUsers(users as any[], role, search, signIns)
-    setRows(exportRows(list, signIns, groups))
+    const pupils = list.filter(u => u.role === 'student').map(u => u.id)
+    const [groups, parents] = await Promise.all([
+      loadGroupsByStudent(supabase, tid),
+      parentsWanted && pupils.length ? loadParentContacts(supabase, pupils) : Promise.resolve({}),
+    ])
+    setRows(exportRows(list, signIns, groups, parents))
+    setWithParents(parentsWanted && pupils.length > 0)
     setHead({ school: tenant?.name ?? '', filter: ROLE_FILTERS.find(f => f.key === role)!.label, search: search.trim() })
     setLoading(false)
   }
@@ -80,7 +87,7 @@ export default function GebruikersAfdrukkenPage() {
     <div className="gb-afdruk">
       <style>{`
         body { background:#e5e7eb; }
-        .gb-doc { background:#fff; color:#111827; width:210mm; max-width:100%; margin:0 auto 16px; padding:14mm; box-sizing:border-box;
+        .gb-doc { background:#fff; color:#111827; width:${withParents ? '297mm' : '210mm'}; max-width:100%; margin:0 auto 16px; padding:14mm; box-sizing:border-box;
                   font-family:"Segoe UI",Inter,Arial,sans-serif; box-shadow:0 1px 4px rgba(0,0,0,.15); }
         .gb-doc h1 { font-size:20px; margin:0; }
         .gb-doc .sub { color:#4b5563; font-size:13px; margin:2px 0 14px; }
@@ -99,7 +106,7 @@ export default function GebruikersAfdrukkenPage() {
           .no-print { display:none !important; }
           .gb-doc { margin:0; box-shadow:none; width:auto; padding:0; }
           .gb-scroll { overflow:visible; }
-          @page { size:A4; margin:12mm; }
+          @page { size:A4 ${withParents ? 'landscape' : 'portrait'}; margin:12mm; }
         }
       `}</style>
 
@@ -119,15 +126,18 @@ export default function GebruikersAfdrukkenPage() {
           </p>
           <div className="gb-scroll">
             <table>
-              <thead><tr>{EXPORT_HEADERS.map(h => <th key={h}>{h}</th>)}</tr></thead>
+              <thead><tr>{exportHeaders(withParents).map(h => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i}>
-                    <td>{r.lastName}</td><td>{r.firstName}</td><td className="mail">{mailParts(r.email)}</td>
-                    <td>{r.role}</td><td>{r.group}</td><td className="date">{r.lastSignIn}</td>
+                    {exportCells(r, withParents).map((v, j) => (
+                      <td key={j} className={j === 2 || j === 6 ? 'mail' : j === 5 || j === 7 ? 'date' : undefined}>
+                        {j === 2 || j === 6 ? mailParts(v) : v}
+                      </td>
+                    ))}
                   </tr>
                 ))}
-                {!rows.length && <tr><td colSpan={EXPORT_HEADERS.length}>Niemand in deze lijst.</td></tr>}
+                {!rows.length && <tr><td colSpan={exportHeaders(withParents).length}>Niemand in deze lijst.</td></tr>}
               </tbody>
             </table>
           </div>

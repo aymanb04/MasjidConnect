@@ -601,11 +601,13 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Bij een leerkracht of iemand van het bestuur: klik op het envelopje (Nieuwe link sturen) → OK.',
       'De persoon krijgt een mail met een link om een wachtwoord te kiezen en in te loggen.',
       'Een lijst nodig? Klik onder de zoekbalk op "Excel" voor een bestand, of op "PDF / afdrukken" en kies daar "Opslaan als PDF". Je krijgt precies wie er op dat moment in de lijst staat.',
+      'De e-mail en het telefoonnummer van de ouders (uit het leerlingendossier) staan er enkel in als je eerst "Met contactgegevens ouders" aanvinkt.',
     ],
     letOp: [
       'Een leerling krijgt geen mail (het schooladres ontvangt geen post). Geef een leerling een nieuw wachtwoord met het sleuteltje.',
       'Komt de mail niet aan? Kijk samen in de map Ongewenst, of geef een nieuw wachtwoord met het sleuteltje.',
       'Je kan ongeveer één link per minuut naar dezelfde persoon sturen.',
+      'Een geëxporteerde lijst bevat persoonsgegevens: wis het bestand als je het niet meer nodig hebt, en zet ouders in Bcc als je ze samen mailt.',
     ],
     keywords: 'nooit ingelogd uitnodiging opnieuw link mail inloggen leerkracht exporteren excel pdf lijst afdrukken',
   },

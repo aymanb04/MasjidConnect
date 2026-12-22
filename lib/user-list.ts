@@ -50,9 +50,24 @@ export async function loadGroupsByStudent(supabase: SupabaseClient, tenantId: st
     [id, Array.from(s).sort((a, b) => a.localeCompare(b, 'nl', { numeric: true })).join(', ')]))
 }
 
-export interface ExportRow { lastName: string; firstName: string; email: string; role: string; group: string; lastSignIn: string }
+/**
+ * Pupil id → the parents' e-mail and phone from the leerlingendossier. Only these
+ * two: the emergency contact is for emergencies, not for chasing a login
+ * (purpose limitation; agreed with De Kroon 2026-12-22). Opt-in per export.
+ */
+export async function loadParentContacts(supabase: SupabaseClient, pupilIds: string[]): Promise<Record<string, ParentContact>> {
+  const rows = await readAll<{ student_id: string; parent_email: string | null; parent_phone: string | null }>(pupilIds, (ids, from, to) =>
+    supabase.from('student_details').select('student_id, parent_email, parent_phone').in('student_id', ids).order('student_id').range(from, to))
+  return Object.fromEntries(rows.map(r => [r.student_id, { email: r.parent_email ?? '', phone: r.parent_phone ?? '' }]))
+}
+export interface ParentContact { email: string; phone: string }
 
-export function exportRows(users: ListUser[], signIns: SignIns, groups: Record<string, string>): ExportRow[] {
+export interface ExportRow {
+  lastName: string; firstName: string; email: string; role: string; group: string; lastSignIn: string
+  parentEmail: string; parentPhone: string
+}
+
+export function exportRows(users: ListUser[], signIns: SignIns, groups: Record<string, string>, parents: Record<string, ParentContact> = {}): ExportRow[] {
   return [...users]
     .sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`, 'nl'))
     .map(u => ({
@@ -63,10 +78,17 @@ export function exportRows(users: ListUser[], signIns: SignIns, groups: Record<s
       group: groups[u.id] ?? '',
       lastSignIn: !signIns || !(u.id in signIns) ? 'onbekend'
         : signIns[u.id] === null ? 'Nooit' : format(new Date(signIns[u.id]!), 'dd/MM/yyyy'),
+      parentEmail: u.role === 'student' ? parents[u.id]?.email ?? '' : '',
+      parentPhone: u.role === 'student' ? parents[u.id]?.phone ?? '' : '',
     }))
 }
 
-export const EXPORT_HEADERS = ['Achternaam', 'Voornaam', 'E-mail', 'Rol', 'Groep', 'Laatst ingelogd']
+const BASE_HEADERS = ['Achternaam', 'Voornaam', 'E-mail', 'Rol', 'Groep', 'Laatst ingelogd']
+export const exportHeaders = (withParents: boolean) => withParents ? [...BASE_HEADERS, 'E-mail ouder', 'Telefoon ouder'] : BASE_HEADERS
+export const exportCells = (r: ExportRow, withParents: boolean) => {
+  const base = [r.lastName, r.firstName, r.email, r.role, r.group, r.lastSignIn]
+  return withParents ? [...base, r.parentEmail, r.parentPhone] : base
+}
 
 // A cell starting with = + - @ (or a tab/CR) is run as a formula by Excel; a
 // leading apostrophe keeps it text. Names come from the school, but a pupil can
@@ -77,8 +99,8 @@ const cell = (v: string) => {
 }
 
 /** Semicolons + a BOM: what Excel with Belgian/Dutch settings opens as columns, with é and ë intact. */
-export function toCsv(rows: ExportRow[]): string {
-  const lines = [EXPORT_HEADERS, ...rows.map(r => [r.lastName, r.firstName, r.email, r.role, r.group, r.lastSignIn])]
+export function toCsv(rows: ExportRow[], withParents = false): string {
+  const lines = [exportHeaders(withParents), ...rows.map(r => exportCells(r, withParents))]
   return '﻿' + lines.map(l => l.map(cell).join(';')).join('\r\n') + '\r\n'
 }
 

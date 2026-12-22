@@ -20,7 +20,7 @@ import { ResetPasswordButton } from '@/components/features/admin/ResetPasswordBu
 import { SendLoginLinkButton } from '@/components/features/admin/SendLoginLinkButton'
 import { ExportUserButton } from '@/components/features/admin/ExportUserButton'
 import { PROFILE_COLUMNS, withContacts } from '@/lib/profile-contacts'
-import { filterUsers, neverSignedIn, loadGroupsByStudent, exportRows, toCsv, exportFileName } from '@/lib/user-list'
+import { filterUsers, neverSignedIn, loadGroupsByStudent, loadParentContacts, exportRows, toCsv, exportFileName } from '@/lib/user-list'
 import LogoUploader from '@/components/features/admin/LogoUploader'
 
 type BeheerTab = 'gebruikers' | 'klassen' | 'uitnodigingen' | 'school'
@@ -41,6 +41,7 @@ export default function BeheerPage() {
   const [userSearch, setUserSearch]           = useState('')
   const [roleFilter, setRoleFilter]           = useState('all')
   const [exporting, setExporting]             = useState(false)
+  const [withParents, setWithParents]         = useState(false)   // opt-in: parents' phone numbers are not in every list
   // id -> last sign-in (null = never), from /api/user/sign-in-status. Missing
   // (still loading or the call failed) shows no badge rather than a wrong one.
   const [lastSignIn, setLastSignIn]           = useState<Record<string, string | null> | null>(null)
@@ -185,8 +186,12 @@ export default function BeheerPage() {
   async function exportCsv() {
     setExporting(true)
     try {
-      const groups = await loadGroupsByStudent(supabase, profile!.tenant_id)
-      const blob = new Blob([toCsv(exportRows(filteredUsers, lastSignIn, groups))], { type: 'text/csv;charset=utf-8' })
+      const pupils = filteredUsers.filter(u => u.role === 'student').map(u => u.id)
+      const [groups, parents] = await Promise.all([
+        loadGroupsByStudent(supabase, profile!.tenant_id),
+        withParents && pupils.length ? loadParentContacts(supabase, pupils) : Promise.resolve({}),
+      ])
+      const blob = new Blob([toCsv(exportRows(filteredUsers, lastSignIn, groups, parents), withParents)], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url; a.download = exportFileName(roleFilter, 'csv')
@@ -197,7 +202,7 @@ export default function BeheerPage() {
     }
     setExporting(false)
   }
-  const printHref = `/afdrukken/gebruikers?${new URLSearchParams({ rol: roleFilter, ...(userSearch.trim() ? { q: userSearch.trim() } : {}) })}`
+  const printHref = `/afdrukken/gebruikers?${new URLSearchParams({ rol: roleFilter, ...(userSearch.trim() ? { q: userSearch.trim() } : {}), ...(withParents ? { ouders: '1' } : {}) })}`
   const filteredArchived = archivedUsers.filter(u => {
     if (!userSearch) return true
     const q = userSearch.toLowerCase()
@@ -424,6 +429,13 @@ export default function BeheerPage() {
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border text-gray-600 hover:text-gray-800 hover:bg-gray-50">
                   <Printer size={13}/> PDF / afdrukken
                 </a>
+                {filteredUsers.some(u => u.role === 'student') && (
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" checked={withParents} onChange={e => setWithParents(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300 text-primary-600"/>
+                    Met contactgegevens ouders
+                  </label>
+                )}
               </div>
             )}
           </div>
