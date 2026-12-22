@@ -227,7 +227,7 @@ export default function PuntenverdelingPage() {
           <div className="hidden sm:grid grid-cols-12 gap-3 px-4 py-2 bg-gray-50 border-b border-border
                           text-[11px] font-semibold text-gray-500 uppercase tracking-wide">
             <div className="col-span-4">Onderdeel</div>
-            <div className="col-span-6">Waar komt het cijfer vandaan?</div>
+            <div className="col-span-5">Waar komt het cijfer vandaan?</div>
             <div className="col-span-2 text-right">Weegt mee</div>
           </div>
 
@@ -242,7 +242,7 @@ export default function PuntenverdelingPage() {
                   className="input text-sm w-full"
                 />
               </div>
-              <div className="col-span-8 sm:col-span-6">
+              <div className="col-span-12 sm:col-span-5">
                 <select
                   value={r.source}
                   onChange={e => setRow(i, { source: e.target.value as GradeSource })}
@@ -254,7 +254,10 @@ export default function PuntenverdelingPage() {
                   ))}
                 </select>
               </div>
-              <div className="col-span-3 sm:col-span-1 flex items-center gap-1 justify-end">
+              {/* Two columns on a computer: in one the number box was wider than its
+                  column and covered the dropdown's arrow (2026-12-20). */}
+              <div className="col-span-11 sm:col-span-2 flex items-center gap-1 sm:justify-end">
+                <span className="sm:hidden text-xs text-gray-500 mr-auto">Weegt mee</span>
                 <input
                   type="number" min={0} max={100} step="0.5"
                   value={r.weight}
