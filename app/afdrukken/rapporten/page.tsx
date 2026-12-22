@@ -15,7 +15,10 @@ import { useProfile } from '@/lib/hooks/useProfile'
 import RapportDocument from '@/components/features/rapport/RapportDocument'
 import type { RapportMode } from '@/lib/rapport-marks'
 import { loadGoals, loadGoalMarks, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
-import { Printer, Loader2 } from 'lucide-react'
+import PrintButton from '@/components/features/rapport/PrintButton'
+import { loginWithReturn } from '@/lib/login-next'
+import Link from 'next/link'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 
 type Card = {
   id: string; student_id: string; school_year_id: string; tenant_id: string
@@ -53,11 +56,12 @@ export default function RapportenAfdrukkenPage() {
   const [err, setErr]         = useState<string | null>(null)
   const [group, setGroup]     = useState('')               // '' = all groups
   const [withDrafts, setWithDrafts] = useState(false)
-  // A rapport is A4 wide (210mm ≈ 794px). On a phone it stuck out to the LEFT
-  // (it is right-to-left), out of reach. Scale it to the screen; print is A4.
+  // A rapport is A4 wide (210mm ≈ 794px). Between phone and A4 width (a tablet)
+  // the sheet is scaled to the screen. A phone (≤640px) gets RapportDocument's own
+  // phone layout at full size: scaling that as well left the text at 5px.
   const [fit, setFit] = useState(1)
   useEffect(() => {
-    const measure = () => setFit(Math.min(1, (window.innerWidth - 16) / 794))
+    const measure = () => setFit(window.innerWidth <= 640 ? 1 : Math.min(1, (window.innerWidth - 16) / 794))
     measure()
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
@@ -65,7 +69,7 @@ export default function RapportenAfdrukkenPage() {
 
   useEffect(() => {
     if (profileLoading) return
-    if (!profile) { router.push('/login'); return }
+    if (!profile) { router.replace(loginWithReturn()); return }
     load().catch(e => { console.error(e); setErr('Rapporten laden mislukt. Probeer het opnieuw.'); setLoading(false) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once the profile is known
   }, [profileLoading, profile, router])
@@ -169,10 +173,11 @@ export default function RapportenAfdrukkenPage() {
       `}</style>
 
       <div className="no-print sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-3 mb-4 flex flex-wrap items-center gap-3">
-        <button onClick={() => window.print()} disabled={!shown.length}
-          className="btn-primary text-sm flex items-center gap-1.5">
-          <Printer size={14} /> Afdrukken / PDF
-        </button>
+        {/* This page opens in its own tab or, in the installed app, over the app: without a link there was no way back. */}
+        <Link href={cards.length === 1 ? `/rapporten/${cards[0].id}` : '/rapporten'} className="btn-secondary text-sm flex items-center gap-1.5">
+          <ArrowLeft size={14} /> Terug
+        </Link>
+        <PrintButton disabled={!shown.length} />
         {groups.length > 1 && (
           <select value={group} onChange={e => setGroup(e.target.value)} className="input text-sm py-1.5 w-auto">
             <option value="">Alle groepen</option>
@@ -190,7 +195,7 @@ export default function RapportenAfdrukkenPage() {
           {drafts > 0 && <span className="text-amber-700"> · {drafts} {drafts === 1 ? 'is nog een concept' : 'zijn nog concepten'}</span>}
         </span>
         <span className="text-xs text-gray-400 basis-full">
-          Kies in het afdrukvenster &quot;Opslaan als PDF&quot; voor een bestand. Zet &quot;Achtergrondafbeeldingen&quot; aan voor de kleuren.
+          Een bestand bewaren? Kies in het afdrukvenster &quot;Opslaan als PDF&quot; (computer, Android) of het deel-icoon (iPhone).
         </span>
       </div>
 

@@ -809,8 +809,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     letOp: [
       'Je ziet het rapport pas als de school het gepubliceerd heeft.',
+      'Gebeurt er niets als je op "Afdrukken / PDF" klikt? Kopieer de link, open Safari (iPhone) of Chrome (Android), plak de link en log in.',
     ],
-    keywords: 'rapport afdrukken pdf semester',
+    keywords: 'rapport afdrukken pdf semester werkt niet knop',
   },
   {
     id: 'nota-van-school', category: 'Voor leerlingen en ouders', for: ['student'],
