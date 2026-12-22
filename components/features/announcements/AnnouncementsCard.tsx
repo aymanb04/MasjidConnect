@@ -164,6 +164,28 @@ export function AnnouncementsCard({ profile }: { profile: Profile }) {
 
   if (loading) return null
 
+  // Nothing posted yet: the full card was a big empty box at the top of every
+  // dashboard. A pupil does not see it at all until there is something to
+  // read; staff get one slim line with the button.
+  if (!loadFailed && announcements.length === 0 && !showForm) {
+    if (!canPost) return null
+    return (
+      <div className="card px-5 py-3.5 mb-6 flex items-center gap-3">
+        <Megaphone size={17} className="text-primary-600 flex-shrink-0" />
+        <p className="flex-1 min-w-0 text-sm">
+          <span className="font-semibold text-gray-900">Aankondigingen</span>
+          <span className="text-gray-400"> · nog niets geplaatst</span>
+        </p>
+        <button
+          onClick={() => { setForm({ title: '', content: '', audience: 'school', class_id: '', group_id: '' }); setFormError(''); setShowForm(true) }}
+          className="btn-secondary text-xs py-1.5 px-3 flex-shrink-0"
+        >
+          <Plus size={13} /> Plaatsen
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="card p-6 mb-6">
       {/* Header */}
