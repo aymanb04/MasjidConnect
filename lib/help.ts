@@ -776,8 +776,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     letOp: [
       'Klik je op "Later", dan komt de melding terug de volgende keer dat je de app opent.',
+      'Onder Rapporten zie je bij elk rapport "Nog te bekijken" of de dag waarop je het bevestigde.',
     ],
-    keywords: 'rapport bekijken bevestigen melding pop-up ouders',
+    keywords: 'rapport bekijken bevestigen melding pop-up ouders nog te bekijken bekeken op',
   },
   {
     id: 'punten-bekijken', category: 'Voor leerlingen en ouders', for: ['student'],
