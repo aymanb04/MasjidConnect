@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { X, Loader2, Plus, Trash2, ArrowLeftRight, CheckCircle2 } from 'lucide-react'
@@ -214,7 +215,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
                           className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
                           style={{ backgroundColor: cls.color }}
                         >
-                          {cls.name[0]}
+                          {classMark(cls.name)}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className={`text-sm font-medium truncate ${marked ? 'text-red-600 line-through' : 'text-gray-800'}`}>
@@ -258,7 +259,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
                         className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
                         style={{ backgroundColor: cls.color }}
                       >
-                        {cls.name[0]}
+                        {classMark(cls.name)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-primary-700 truncate">{cls.name}</p>

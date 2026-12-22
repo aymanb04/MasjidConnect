@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
@@ -570,7 +571,7 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
           className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0"
           style={{ backgroundColor: cls.color }}
         >
-          {cls.name[0]}
+          {classMark(cls.name)}
         </div>
         <div>
           <h2 className="font-semibold text-gray-900">
@@ -831,7 +832,7 @@ function HistoryView({
           className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0"
           style={{ backgroundColor: cls.color }}
         >
-          {cls.name[0]}
+          {classMark(cls.name)}
         </div>
         <div>
           <h2 className="font-semibold text-gray-900">{cls.name} — Aanwezigheidshistoriek</h2>
@@ -1090,7 +1091,7 @@ function SessionDetailView({
           className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0"
           style={{ backgroundColor: cls.color }}
         >
-          {cls.name[0]}
+          {classMark(cls.name)}
         </div>
         <div>
           <h2 className="font-semibold text-gray-900 first-letter:uppercase">{dateLabel}</h2>

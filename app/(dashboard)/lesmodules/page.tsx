@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
@@ -87,7 +88,7 @@ export default function LesmodulesPage() {
           {Object.entries(byClass).map(([classId, group]) => (
             <div key={classId} className="card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-border flex items-center gap-2.5" style={{ borderLeftWidth: '3px', borderLeftColor: group.color }}>
-                <div className="w-6 h-6 rounded-md flex items-center justify-center text-white text-xs font-bold" style={{ backgroundColor: group.color }}>{group.name[0]}</div>
+                <div className="w-6 h-6 rounded-md flex items-center justify-center text-white text-xs font-bold" style={{ backgroundColor: group.color }}>{classMark(group.name)}</div>
                 <span className="font-semibold text-gray-800 text-sm">{group.name}</span>
               </div>
               <div className="divide-y divide-border">

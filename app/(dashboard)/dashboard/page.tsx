@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel } from '@/lib/utils'
+import { getDeadlineLabel, classMark } from '@/lib/utils'
 import { BookOpen, FileText, GraduationCap, Users, Clock, CheckCircle2, AlertCircle, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { AnnouncementsCard } from '@/components/features/announcements/AnnouncementsCard'
@@ -120,7 +120,7 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {enrollments?.map((e: any) => (
               <Link key={e.classes?.id} href={`/klassen/${e.classes?.id}`} className="flex items-center gap-3 p-3.5 rounded-xl border border-border hover:border-primary-200 hover:bg-primary-50/30 transition-all">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center text-white text-sm font-bold" style={{ backgroundColor: e.classes?.color ?? '#1B6B4A' }}>{e.classes?.name?.[0]}</div>
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center text-white text-sm font-bold" style={{ backgroundColor: e.classes?.color ?? '#1B6B4A' }}>{classMark(e.classes?.name)}</div>
                 <span className="font-medium text-gray-800 text-sm">{e.classes?.name}</span>
               </Link>
             ))}
@@ -153,7 +153,7 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {teachingClasses?.map((e: any) => (
               <Link key={e.classes?.id} href={`/klassen/${e.classes?.id}`} className="flex items-center gap-3 p-3.5 rounded-xl border border-border hover:border-primary-200 hover:bg-primary-50/30 transition-all">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center text-white text-sm font-bold" style={{ backgroundColor: e.classes?.color ?? '#1B6B4A' }}>{e.classes?.name?.[0]}</div>
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center text-white text-sm font-bold" style={{ backgroundColor: e.classes?.color ?? '#1B6B4A' }}>{classMark(e.classes?.name)}</div>
                 <span className="font-medium text-gray-800 text-sm">{e.classes?.name}</span>
               </Link>
             ))}

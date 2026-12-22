@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -333,7 +334,7 @@ export default function KlassenPage() {
                     <Link key={klas.id} href={`/klassen/${klas.id}`} className="card-hover p-5 flex flex-col gap-4">
                       <div className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-lg"
                         style={{ backgroundColor: klas.color ?? '#1B6B4A' }}>
-                        {klas.name[0]}
+                        {classMark(klas.name)}
                       </div>
                       <div>
                         <h3 className="font-semibold text-gray-900">{klas.name}</h3>

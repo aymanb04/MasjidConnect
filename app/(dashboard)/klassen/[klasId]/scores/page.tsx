@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { getSupabase } from '@/lib/supabase/singleton'
@@ -519,7 +520,7 @@ function StaffScoresPage() {
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-xl"
             style={{ backgroundColor: klas.color }}>
-            {klas.name[0]}
+            {classMark(klas.name)}
           </div>
           <div>
             <h1 className="page-title">{klas.name} — Puntenlijst</h1>

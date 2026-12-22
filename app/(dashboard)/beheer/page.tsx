@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase/singleton'
 import { sortClasses } from '@/lib/class-order'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getRoleBadge, formatDate } from '@/lib/utils'
+import { getRoleBadge, formatDate, classMark } from '@/lib/utils'
 import { Users, GraduationCap, Mail, Shield, Archive, ChevronDown, ChevronRight, X, Loader2, Search, CalendarDays, ArrowLeftRight, Pencil, Image as ImageIcon, FileSpreadsheet, Printer } from 'lucide-react'
 import Link from 'next/link'
 import { InviteUserButton } from '@/components/features/admin/InviteUserButton'
@@ -292,7 +292,7 @@ export default function BeheerPage() {
                       : <ChevronRight size={14} className="text-gray-400 flex-shrink-0"/>
                     }
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
-                      style={{ backgroundColor: klas.color }}>{klas.name[0]}</div>
+                      style={{ backgroundColor: klas.color }}>{classMark(klas.name)}</div>
                     <div className="flex-1 min-w-0">
                       {/* min-w-0 + truncate: on a phone the group label used to keep its full
                           width and run under the school year next to it (2026-11-21).

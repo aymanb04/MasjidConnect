@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -498,7 +499,7 @@ export default function DossierDetailPage() {
                   <div key={c.id} className="flex items-center gap-3 p-3 rounded-xl border border-border">
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
                       style={{ backgroundColor: c.color }}>
-                      {c.name[0]}
+                      {classMark(c.name)}
                     </div>
                     <span className="flex-1 text-sm font-medium text-gray-800">{c.name}</span>
                     <span className="text-xs text-gray-500">S1: <span className="font-medium text-gray-700">{fmt(s1)}</span></span>

@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -591,7 +592,7 @@ export default function JaarovergangPage() {
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
                           style={{ backgroundColor: cls.color ?? '#1B6B4A' }}
                         >
-                          {cls.name[0]}
+                          {classMark(cls.name)}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">

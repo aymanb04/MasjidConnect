@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, EmptyState, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, getSubmissionStatusBadge, isHandedInViaApp } from '@/lib/utils'
+import { getDeadlineLabel, getSubmissionStatusBadge, isHandedInViaApp, classMark } from '@/lib/utils'
 import { FileText, Clock, CheckCircle2 } from 'lucide-react'
 import Link from 'next/link'
 import CreateAssignmentButton from '@/components/features/assignments/CreateAssignmentButton'
@@ -102,7 +102,7 @@ export default function HuiswerkPage() {
           {Object.entries(byClass).map(([classId, group]) => (
             <div key={classId} className="card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-border flex items-center gap-2.5" style={{ borderLeftWidth: '3px', borderLeftColor: group.color }}>
-                <div className="w-6 h-6 rounded-md flex items-center justify-center text-white text-xs font-bold flex-shrink-0" style={{ backgroundColor: group.color }}>{group.name[0]}</div>
+                <div className="w-6 h-6 rounded-md flex items-center justify-center text-white text-xs font-bold flex-shrink-0" style={{ backgroundColor: group.color }}>{classMark(group.name)}</div>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-gray-800 text-sm">{group.name}</div>
                   {(group.group || group.year) && (

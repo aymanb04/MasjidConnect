@@ -93,6 +93,20 @@ export function classLabel(c: { name: string; groups?: { name: string } | { name
   return g?.name ? `${c.name} — ${g.name}` : c.name
 }
 
+/**
+ * The one or two characters in a class's coloured badge. Every class used to
+ * show "G" because every name starts with "Groep". Now: the subject's initial
+ * plus the group number ("Groep 3 Koran" → "K3", "Groep 12" → "12"); a name
+ * without "Groep" keeps its first letter, as before.
+ */
+export function classMark(name: string | null | undefined): string {
+  const n = (name ?? '').trim()
+  const m = n.match(/^groep\s*(\d+)\s*[-–—:·]?\s*(.*)$/i)
+  if (!m) return (n.match(/\p{L}|\d/u)?.[0] ?? '').toUpperCase()
+  const initial = m[2].match(/\p{L}/u)?.[0]?.toUpperCase() ?? ''
+  return initial + m[1]
+}
+
 /** Sort classes by group, then subject — the order a school thinks in. */
 export function byClassLabel(a: Parameters<typeof classLabel>[0], b: Parameters<typeof classLabel>[0]): number {
   const ga = (Array.isArray(a.groups) ? a.groups[0] : a.groups)?.name ?? ''

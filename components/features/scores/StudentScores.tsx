@@ -1,5 +1,6 @@
 'use client'
 
+import { classMark } from '@/lib/utils'
 // Read-only "Mijn punten" — a student's own scores for one class. Mirrors the
 // staff Puntenlijst: both run the same lib/grading computation, so a pupil is
 // never shown a different mark than their teacher sees. When the class has a
@@ -196,7 +197,7 @@ export default function StudentScores() {
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-xl"
             style={{ backgroundColor: klas.color }}>
-            {klas.name[0]}
+            {classMark(klas.name)}
           </div>
           <div>
             <h1 className="page-title">{klas.name} — Mijn punten</h1>

@@ -6,7 +6,7 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { withContacts } from '@/lib/profile-contacts'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, getSubmissionStatusBadge, isHandedInViaApp } from '@/lib/utils'
+import { getDeadlineLabel, getSubmissionStatusBadge, isHandedInViaApp, classMark } from '@/lib/utils'
 import { ArrowLeft, FileText, BookOpen, Users, Plus, Clock, GraduationCap, Mail, BarChart2, X, Loader2, SlidersHorizontal, ListChecks } from 'lucide-react'
 import Link from 'next/link'
 import { ClassLessonTimes } from '@/components/features/classes/LessonTimes'
@@ -158,7 +158,7 @@ export default function KlasDetailPage() {
         </Link>
         <div className="flex flex-wrap items-center gap-4">
           <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-xl" style={{ backgroundColor: klas.color }}>
-            {klas.name[0]}
+            {classMark(klas.name)}
           </div>
           <div className="flex-1 min-w-[160px]">
             <h1 className="page-title">{klas.name}</h1>
