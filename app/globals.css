@@ -154,6 +154,20 @@
 @keyframes submit-draw { to { stroke-dashoffset: 0; } }
 @keyframes submit-pop  { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
 
+/* Loading skeleton (PageLoader). Invisible for the first 200 ms so a quick
+   load shows nothing at all; then a soft light sweeps across the shapes. */
+.page-skeleton { animation: skeleton-in .25s .2s ease-out both; }
+.page-skeleton .sk { border-radius: .6rem; background: #ebe8e1; }
+@media (prefers-reduced-motion: no-preference) {
+  .page-skeleton .sk {
+    background: linear-gradient(90deg, #ebe8e1 0%, #ebe8e1 40%, #f6f4ef 50%, #ebe8e1 60%, #ebe8e1 100%);
+    background-size: 300% 100%;
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+  }
+}
+@keyframes skeleton-in    { from { opacity: 0; } to { opacity: 1; } }
+@keyframes skeleton-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
 /* Raakvlakken op een telefoon.
  *
  * Gemeten op 2026-09-30 met een iPhone 13-viewport: /beheer had 118 knoppen van
