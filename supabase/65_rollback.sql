@@ -8,4 +8,10 @@ ALTER TABLE public.category_scores DROP CONSTRAINT IF EXISTS category_scores_cat
 ALTER TABLE public.category_scores ADD  CONSTRAINT category_scores_category_student_key UNIQUE (category_id, student_id);
 ALTER TABLE public.category_scores DROP CONSTRAINT IF EXISTS category_scores_semester_check;
 ALTER TABLE public.category_scores DROP COLUMN IF EXISTS semester;
+
+-- The change log (47): as before.
+DROP TRIGGER IF EXISTS audit_grade_change ON public.category_scores;
+CREATE TRIGGER audit_grade_change AFTER UPDATE OR DELETE ON public.category_scores
+  FOR EACH ROW EXECUTE FUNCTION public.audit_grade_change('score,max_score', 'note');
+
 COMMIT;

@@ -7,7 +7,7 @@
 
 import { getSupabase } from '@/lib/supabase/singleton'
 import { yearResult } from '@/lib/grading'
-import { pupilClassesAndLevel, SkipError, type RapportLineDraft } from '@/lib/rapport'
+import { pupilClassesAndLevel, readAll, SkipError, type RapportLineDraft } from '@/lib/rapport'
 
 export interface SemesterLine { class_id: string; subject: string; group: string; result: number | null; mark: string | null }
 export interface YearLineDraft extends RapportLineDraft {
@@ -77,4 +77,27 @@ export async function computeYearLines(studentId: string, yearId: string): Promi
   }))
   const { level } = await pupilClassesAndLevel(studentId, yearId)
   return { level, lines: pairSemesters(of(1), of(2)) }
+}
+
+/**
+ * What the admin should know before making eindrapporten for these pupils. None
+ * of it blocks: a pupil can really have joined in semester 2.
+ */
+export async function yearWarnings(
+  pupils: { id: string; name: string }[], year: { id: string; semester2_start?: string | null }, mode: 'score' | 'mark',
+): Promise<string[]> {
+  const cards = await readAll<{ student_id: string; semester: 1 | 2; mode: string }>(pupils.map(p => p.id), (ids, a, b) =>
+    getSupabase().from('rapport_cards').select('student_id, semester, mode').in('student_id', ids)
+      .eq('school_year_id', year.id).eq('kind', 'cijfer').eq('status', 'published').order('id').range(a, b))
+  const has = (s: 1 | 2) => new Set(cards.filter(c => c.semester === s).map(c => c.student_id))
+  const s1 = has(1), s2 = has(2)
+  const only2 = pupils.filter(p => s2.has(p.id) && !s1.has(p.id)).map(p => p.name)
+  const other = ([1, 2] as const).filter(s => cards.some(c => c.semester === s && c.mode !== mode && s2.has(c.student_id)))
+  const was = mode === 'mark' ? 'scores' : 'beoordelingen', now = mode === 'mark' ? 'beoordelingen' : 'scores'
+  return [
+    ...(only2.length ? [`Geen gepubliceerd rapport van semester 1, dus alleen semester 2 telt: ${only2.slice(0, 10).join(', ')}${only2.length > 10 ? ` en nog ${only2.length - 10}` : ''}.`] : []),
+    ...(year.semester2_start ? [] : ['De startdatum van semester 2 is niet ingevuld. Huiswerk en toetsen van semester 1 kunnen dan twee keer meetellen in het eindresultaat.']),
+    ...(other.length ? [`Er zijn rapporten van semester ${other.join(' en ')} met ${was}, terwijl het eindrapport ${now} toont. ` +
+      (mode === 'mark' ? 'Voor dat semester staat er dan geen beoordeling.' : 'Voor dat semester staat er dan een score die de ouders nog niet zagen.')] : []),
+  ]
 }
