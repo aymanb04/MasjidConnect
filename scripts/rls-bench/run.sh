@@ -133,6 +133,13 @@ SQL
 ( echo "SET check_function_bodies = off;"; cat supabase/55_drop_student_reports.sql ) | q >/dev/null || { echo "FAIL  55 on an empty table"; exit 1; }
 gone55=$(echo "SELECT to_regclass('public.student_reports') IS NULL" | q)
 [ "$gone55" = "t" ] && echo "PASS  55 drops the empty table" || { echo "FAIL  student_reports still there"; ok55=0; }
+echo "── attendance of a colleague (66)"
+coll=$(q < scripts/rls-bench/59_attendance_colleague.sql) || { echo "FAIL  59_attendance_colleague.sql"; exit 1; }
+echo "$coll"
+q < supabase/66_rollback.sql >/dev/null || { echo "FAIL  66_rollback.sql"; exit 1; }
+gone66=$(echo "SELECT to_regprocedure('public.my_class_attendance_session_ids()') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname LIKE 'teacher_read_class_attendance%')" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/66_attendance_read_colleague.sql ) | q >/dev/null || { echo "FAIL  re-applying 66"; exit 1; }
+[ "$gone66" = "t" ] && echo "PASS  66_rollback removes both policies and the lookup" || echo "FAIL  66_rollback leaves something behind"
 echo "── oudercontact (57)"
 ouder=$(q < scripts/rls-bench/50_oudercontact.sql) || { echo "FAIL  50_oudercontact.sql"; exit 1; }
 echo "$ouder"
@@ -184,13 +191,6 @@ q < supabase/61_rollback.sql >/dev/null || { echo "FAIL  61_rollback.sql"; exit 
 gone61=$(echo "SELECT to_regclass('public.rapport_card_seen') IS NULL AND to_regprocedure('public.rapport_card_seen_allowed(uuid,timestamptz,uuid)') IS NULL" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/61_rapport_seen.sql ) | q >/dev/null || { echo "FAIL  re-applying 61"; exit 1; }
 [ "$gone61" = "t" ] && echo "PASS  61_rollback removes the table and its function" || echo "FAIL  61_rollback leaves something behind"
-echo "── attendance of a colleague (66)"
-coll=$(q < scripts/rls-bench/59_attendance_colleague.sql) || { echo "FAIL  59_attendance_colleague.sql"; exit 1; }
-echo "$coll"
-q < supabase/66_rollback.sql >/dev/null || { echo "FAIL  66_rollback.sql"; exit 1; }
-gone66=$(echo "SELECT to_regprocedure('public.my_class_attendance_session_ids()') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname LIKE 'teacher_read_class_attendance%')" | q)
-( echo "SET check_function_bodies = off;"; cat supabase/66_attendance_read_colleague.sql ) | q >/dev/null || { echo "FAIL  re-applying 66"; exit 1; }
-[ "$gone66" = "t" ] && echo "PASS  66_rollback removes both policies and the lookup" || echo "FAIL  66_rollback leaves something behind"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -243,6 +243,9 @@ echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed no
 [ "$changed54" = "0" ]     || { echo "FAIL  migration 54 changes $changed54 outcomes"; fail=1; }
 [ "$ok55" = "1" ]          || { echo "FAIL  migration 55 guard checks (above)"; fail=1; }
 [ "$ok56" = "1" ]          || { echo "FAIL  migration 56 checks (above)"; fail=1; }
+echo "$coll" | grep -q "^FAIL" && { echo "FAIL  attendance of a colleague checks (above)"; fail=1; }
+echo "$coll" | grep -q "^PASS" || { echo "FAIL  attendance of a colleague checks printed nothing"; fail=1; }
+[ "$gone66" = "t" ]        || { echo "FAIL  66_rollback (above)"; fail=1; }
 echo "$ouder" | grep -q "^FAIL" && { echo "FAIL  oudercontact checks (above)"; fail=1; }
 echo "$ouder" | grep -q "^PASS" || { echo "FAIL  oudercontact checks printed nothing"; fail=1; }
 echo "$doelen" | grep -q "^FAIL" && { echo "FAIL  lesdoelen checks (above)"; fail=1; }
@@ -253,9 +256,6 @@ echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks p
 echo "$tidy" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure tidy checks (above)"; fail=1; }
 echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy checks printed nothing"; fail=1; }
 [ "$back59" = "t" ]        || { echo "FAIL  migration 60 rollback check (above)"; fail=1; }
-echo "$coll" | grep -q "^FAIL" && { echo "FAIL  attendance of a colleague checks (above)"; fail=1; }
-echo "$coll" | grep -q "^PASS" || { echo "FAIL  attendance of a colleague checks printed nothing"; fail=1; }
-[ "$gone66" = "t" ]        || { echo "FAIL  66_rollback (above)"; fail=1; }
 echo "$seen61" | grep -q "^FAIL" && { echo "FAIL  rapport bekeken checks (above)"; fail=1; }
 echo "$seen61" | grep -q "^PASS" || { echo "FAIL  rapport bekeken checks printed nothing"; fail=1; }
 [ "$gone61" = "t" ]        || { echo "FAIL  migration 61 rollback check (above)"; fail=1; }
