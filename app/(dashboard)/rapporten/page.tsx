@@ -10,6 +10,7 @@ import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-ma
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
 import { computeYearLines } from '@/lib/rapport-year'
+import { ReadyCheck } from '@/components/features/rapport/ReadyCheck'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { formatDate } from '@/lib/utils'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
@@ -567,6 +568,10 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                       : 'Nog niet ingevuld: huiswerk en toetsen van het hele jaar tellen mee op beide rapporten.'}
                   </span>
                 </div>
+              )}
+
+              {profile!.role === 'admin' && kind === 'cijfer' && (
+                <ReadyCheck key={semester} tenantId={profile!.tenant_id!} yearId={year.id} semester={semester} />
               )}
 
               {isAdmin && (
