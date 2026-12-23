@@ -357,10 +357,11 @@ export default function RapportenPage() {
     if (kind === 'cijfer') {
       setBulk(true)
       try {
-        const found = await outdatedScores(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester })))
+        const found = await outdatedScores(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester })),
+          done => setBulkProgress({ done, total: drafts.length }))
         changed = drafts.filter(s => found.has(cards[s.id].id)).map(s => `${s.first_name} ${s.last_name}`)
       } catch (e) { console.error(e); changedErr = true }
-      setBulk(false)
+      setBulk(false); setBulkProgress(null)
     }
     if (!await ask(
       `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +

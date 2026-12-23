@@ -11,8 +11,9 @@ import { ArrowLeft, GraduationCap, Plus, X, Check, Loader2, SlidersHorizontal, T
 import { format } from 'date-fns'
 import Link from 'next/link'
 import StudentScores from '@/components/features/scores/StudentScores'
-import { MarkCell, PointCell } from '@/components/features/scores/PointCell'
+import { MarkCell, PointCell, type CellState } from '@/components/features/scores/PointCell'
 import { showScore } from '@/lib/parse-score'
+import { useUnsaved } from '@/lib/hooks/useUnsaved'
 import { computeResult, type GradeCategory } from '@/lib/grading'
 import { semester2Start } from '@/lib/rapport'
 import { currentSemester } from '@/lib/semester'
@@ -68,6 +69,17 @@ function StaffScoresPage() {
   // closed its cell regardless of the result, so a refused save looked identical
   // to a successful one until the page was reloaded.
   const [saveErr, setSaveErr]         = useState('')
+  // Cells with something that is not saved: "test|…", "exam|…", "S1|…", "S2|…".
+  const [waiting, setWaiting] = useState<Record<string, CellState>>({})
+  const track = (key: string) => (state: CellState) => setWaiting(prev => {
+    if ((prev[key] ?? null) === state) return prev
+    const next = { ...prev }
+    if (state) next[key] = state; else delete next[key]
+    return next
+  })
+  useUnsaved(Object.keys(waiting).length > 0, 'Er staan punten op deze pagina die nog niet bewaard zijn. Toch weggaan?', true)
+  const otherSem = catSem === 1 ? 2 : 1
+  const otherFailed = Object.entries(waiting).filter(([k, v]) => v === 'failed' && k.startsWith(`S${otherSem}|`)).length
 
   useEffect(() => {
     if (!profile || !klasId) return
@@ -640,7 +652,7 @@ function StaffScoresPage() {
                             <PointCell label={`Score invoeren voor ${s.first_name} ${s.last_name}`}
                               score={ts ? ts.score : null} max={Number(t.max_score)}
                               chip={{ className: scoreColor(ts?.score ?? null, Number(t.max_score)), text: fmt(ts?.score ?? null, Number(t.max_score)) ?? '' }}
-                              onSave={score => saveTestScore(s.id, t, score)} onDelete={() => deleteTestScore(s.id, t.id)} />
+                              onSave={score => saveTestScore(s.id, t, score)} onDelete={() => deleteTestScore(s.id, t.id)} onState={track(`test|${s.id}|${t.id}`)} />
                           </td>
                         )
                       })}
@@ -707,6 +719,11 @@ function StaffScoresPage() {
             <span className="text-xs text-gray-500 order-last w-full sm:order-none sm:w-auto sm:ml-1">
               Uit de puntenverdeling van deze klas. Leeg laten = telt nog niet mee.
             </span>
+            {otherFailed > 0 && (
+              <span role="alert" className="text-xs font-medium text-red-600 order-last w-full">
+                {otherFailed === 1 ? '1 beoordeling' : `${otherFailed} beoordelingen`} van semester {otherSem} {otherFailed === 1 ? 'is' : 'zijn'} niet bewaard. Klik op S{otherSem}.
+              </span>
+            )}
             <div role="radiogroup" aria-label="Semester van de beoordelingen" className="ml-auto flex flex-shrink-0 rounded-lg border border-border overflow-hidden bg-white">
               {([1, 2] as const).map(s => (
                 <button key={s} role="radio" aria-checked={catSem === s} aria-label={`Semester ${s}`} onClick={() => setCatSem(s)}
@@ -744,7 +761,7 @@ function StaffScoresPage() {
                             return (
                               <div key={sem} hidden={sem !== catSem}>
                                 <MarkCell label={`${c.name} van ${s.first_name} ${s.last_name}, semester ${sem}`}
-                                  score={cur ? Number(cur.score) : null} onSave={v => saveCategoryScore(s.id, c, sem, v)} />
+                                  score={cur ? Number(cur.score) : null} onSave={v => saveCategoryScore(s.id, c, sem, v)} onState={track(`S${sem}|${s.id}|${c.id}`)} />
                               </div>
                             )
                           })}
@@ -902,7 +919,7 @@ function StaffScoresPage() {
                           <PointCell askMax label={`Examenscore S${sem} van ${s.first_name} ${s.last_name}`}
                             score={exam ? Number(exam.score) : null} max={exam ? Number(exam.max_score) : 20}
                             chip={{ className: scoreColor(exam?.score ?? null, exam?.max_score ?? null), text: exam ? `${showScore(Number(exam.score))}/${showScore(Number(exam.max_score))}` : '' }}
-                            onSave={(score, max) => saveExamScore(s.id, sem, score, max)} onDelete={() => deleteExamScore(s.id, sem)} />
+                            onSave={(score, max) => saveExamScore(s.id, sem, score, max)} onDelete={() => deleteExamScore(s.id, sem)} onState={track(`exam|${s.id}|${sem}`)} />
                         </td>
                       )
                     })}

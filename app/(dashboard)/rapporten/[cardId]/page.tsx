@@ -13,6 +13,7 @@ import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw
 import { recalculateCard, findMissingParts, outdatedScores, type MissingParts } from '@/lib/rapport'
 import { outdatedYearCards } from '@/lib/rapport-year'
 import { parseScore, showScore } from '@/lib/parse-score'
+import { useUnsaved } from '@/lib/hooks/useUnsaved'
 import { MARKS, markLabel, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { loadGoals, loadGoalMarks, goalLineProblem, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
 import { confirmSeen, seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
@@ -169,6 +170,8 @@ export default function RapportCardPage() {
     f === 'comment' ? (l?.comment ?? '') : f === 'mark' ? (l?.mark ?? null) : l?.result === null || l?.result === undefined ? null : Number(l.result)
   const edited = (l: Line) => { const b = base.find(x => x.id === l.id); return EDITS.filter(f => !Object.is(norm(l, f), norm(b, f))) }
 
+  useUnsaved(lines.some(l => canEditLine(l) && edited(l).length > 0), 'Er staan wijzigingen op dit rapport die nog niet opgeslagen zijn. Toch weggaan?')
+
   type Stored = Pick<Line, 'id' | 'result' | 'mark' | 'comment' | 'done_at'> & { updated_at: string }
   /** The lines as they are in the database now, or why saving is not possible. */
   async function readStored(): Promise<{ stored: Map<string, Stored> } | { why: string }> {
@@ -196,8 +199,13 @@ export default function RapportCardPage() {
       .select('id, result, mark, comment, done_at').maybeSingle()
     if (error) { console.error(error); return 'failed' }
     if (!data) return 'clash'   // changed a moment ago, or not allowed (any more)
-    const take = (prev: Line[]) => prev.map(x => (x.id === l.id ? { ...x, ...data } : x))
-    setLines(take); setBase(take)
+    setBase(prev => prev.map(x => (x.id === l.id ? { ...x, ...data } : x)))
+    // Someone can type on while this is being saved: that stays on the screen, unsaved.
+    setLines(prev => prev.map(x => {
+      if (x.id !== l.id) return x
+      const newer = Object.fromEntries(EDITS.filter(f => !Object.is(norm(x, f), norm(l, f))).map(f => [f, x[f]]))
+      return { ...x, ...data, ...newer, ...(markMode && Object.keys(newer).length ? { done_at: null } : {}) }
+    }))
     return 'ok'
   }
 
@@ -293,7 +301,16 @@ export default function RapportCardPage() {
       const s = now.stored.get(b.id)
       return !!s && EDITS.every(f => Object.is(norm(s, f), norm(b, f)))
     })
-    if (same) return null
+    let sameGoals = true
+    if (doelen) {
+      try {
+        const [g, m] = await Promise.all([loadGoals(base.map(l => l.class_id), card!.semester), loadGoalMarks(base.map(l => l.id))])
+        const flat = (gs: Goal[], ms: GoalMark[]) => JSON.stringify([
+          gs.map(x => [x.id, x.text]).sort(), ms.map(x => [x.rapport_line_id, x.goal_id, x.goal_text, x.mark, x.comment ?? '']).sort()])
+        sameGoals = flat(g, m) === flat(goals, goalMarks)
+      } catch (e) { console.error(e); return 'Publiceren mislukt: kon de lesdoelen niet nakijken. Probeer het opnieuw.' }
+    }
+    if (same && sameGoals) return null
     await loadData()
     return 'Nog niet gepubliceerd: iemand anders heeft dit rapport intussen aangepast. Je ziet nu de nieuwste versie. Kijk ze na en klik opnieuw op Publiceren.'
   }

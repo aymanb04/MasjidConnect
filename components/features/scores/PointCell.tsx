@@ -4,47 +4,67 @@
 // saving another pupil never closes or empties this one, and a save that failed
 // stays red with the typed value until it is saved.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Loader2, Pencil, Plus, X } from 'lucide-react'
 import { parseScore, showScore } from '@/lib/parse-score'
 
 /** Resolves to null when saved, or to the reason why not. */
 type Save = (score: number, max: number) => Promise<string | null>
 
+/** 'open' = typed but not saved (yet), 'failed' = could not be saved, null = nothing waiting. */
+export type CellState = 'open' | 'failed' | null
+function useReport(state: CellState, onState?: (s: CellState) => void) {
+  const latest = useRef(onState)
+  useEffect(() => { latest.current = onState })
+  useEffect(() => { latest.current?.(state) }, [state])
+  useEffect(() => () => latest.current?.(null), [])
+}
+
 /** A test or exam: "+" → type → leave the field (or Enter, or ✓) → saved. */
-export function PointCell({ label, score, max, askMax, chip, onSave, onDelete }: {
+export function PointCell({ label, score, max, askMax, chip, onSave, onDelete, onState }: {
   label: string; score: number | null; max: number
   /** The exam has its own maximum per pupil. */
   askMax?: boolean
   chip: { className: string; text: string }
-  onSave: Save; onDelete: () => void
+  onSave: Save; onDelete: () => void; onState?: (s: CellState) => void
 }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [maxText, setMaxText] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const typed = useRef('')   // what is in the fields now, also while a save is running
-  const running = useRef(false)
+  // Refs, because a save can still be running while someone types on.
+  const typed = useRef({ text: '', max: '' }), saved = useRef({ score, max })
+  const running = useRef(false), again = useRef(false), closed = useRef(true)
+  useEffect(() => { if (!running.current) saved.current = { score, max } }, [score, max])
+  const changed = open && parseScore(text) !== null && (parseScore(text) !== score || (!!askMax && parseScore(maxText) !== max))
+  useReport(err ? 'failed' : changed || busy ? 'open' : null, onState)
 
-  const show = (t: string, m: string) => { setText(t); setMaxText(m); typed.current = `${t}|${m}` }
-  function start() { show(showScore(score), showScore(max)); setErr(''); setOpen(true) }
-  function close() { setOpen(false); setErr('') }
+  const show = (t: string, m: string) => { setText(t); setMaxText(m); typed.current = { text: t, max: m } }
+  function start() { show(showScore(score), showScore(max)); setErr(''); setOpen(true); closed.current = false }
+  function close() { setOpen(false); setErr(''); closed.current = true; again.current = false }
 
   async function commit() {
-    if (running.current) return
-    const value = parseScore(text), top = askMax ? parseScore(maxText) : max
-    if (value === null || (value === score && top === max)) { close(); return }
-    if (!top || Number.isNaN(top) || Number.isNaN(value) || value > top) {
-      setErr(top ? `Niet bewaard: 0 tot ${showScore(top)}` : 'Niet bewaard: vul het maximum in')
-      return
-    }
-    const sending = typed.current
-    running.current = true; setBusy(true); setErr('')
-    const why = await onSave(value, top).catch(e => { console.error(e); return 'probeer opnieuw' })
-    running.current = false; setBusy(false)
-    if (why) setErr(`Niet bewaard: ${why}`)
-    else if (typed.current === sending) close()
+    if (closed.current) return
+    if (running.current) { again.current = true; return }   // once more, with what is typed by then
+    do {
+      again.current = false
+      const { text, max: maxText } = typed.current
+      const value = parseScore(text), top = askMax ? parseScore(maxText) : max
+      if (value === null || (value === saved.current.score && top === saved.current.max)) { close(); return }
+      if (!top || Number.isNaN(top) || Number.isNaN(value) || value > top) {
+        setErr(top ? `Niet bewaard: 0 tot ${showScore(top)}` : 'Niet bewaard: vul het maximum in')
+        return
+      }
+      const sending = typed.current
+      running.current = true; setBusy(true); setErr('')
+      const why = await onSave(value, top).catch(e => { console.error(e); return 'probeer opnieuw' })
+      running.current = false; setBusy(false)
+      if (!why) saved.current = { score: value, max: top }
+      if (closed.current) return
+      if (why) { if (!again.current) setErr(`Niet bewaard: ${why}`) }
+      else if (typed.current === sending) { close(); return }
+    } while (again.current)
   }
 
   if (!open) return score !== null ? (
@@ -85,30 +105,37 @@ export function PointCell({ label, score, max, askMax, chip, onSave, onDelete }:
 }
 
 /** A beoordeling: always a field, empty = no score. Saved on leaving the field. */
-export function MarkCell({ label, score, onSave }: {
+export function MarkCell({ label, score, onSave, onState }: {
   label: string; score: number | null; onSave: (raw: number | null) => Promise<string | null>
+  onState?: (s: CellState) => void
 }) {
   const [text, setText] = useState(showScore(score))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const last = useRef(0)
+  const typed = useRef(text), saved = useRef(score), running = useRef(false), again = useRef(false)
+  useReport(err ? 'failed' : busy || !Object.is(parseScore(text), score) ? 'open' : null, onState)
 
+  // One save at a time, always ending with what is in the field.
   async function commit() {
-    const value = parseScore(text)
-    if (value === score) { setErr(''); return }
-    const mine = ++last.current
-    setBusy(true); setErr('')
-    const why = Number.isNaN(value) ? 'geen getal' : await onSave(value).catch(e => { console.error(e); return 'probeer opnieuw' })
-    if (mine !== last.current) return
-    setBusy(false)
-    if (why) setErr(`Niet bewaard: ${why}`)
+    if (running.current) { again.current = true; return }
+    do {
+      again.current = false
+      const value = parseScore(typed.current)
+      if (value === saved.current) { setErr(''); return }
+      if (Number.isNaN(value)) { setErr('Niet bewaard: geen getal'); return }
+      running.current = true; setBusy(true); setErr('')
+      const why = await onSave(value).catch(e => { console.error(e); return 'probeer opnieuw' })
+      running.current = false; setBusy(false)
+      if (!why) saved.current = value
+      else if (!again.current) setErr(`Niet bewaard: ${why}`)
+    } while (again.current)
   }
 
   return (
     <div>
       <div className="inline-flex items-center gap-1">
         <input type="text" inputMode="decimal" aria-label={label} aria-invalid={!!err} placeholder="—" value={text}
-          onChange={e => setText(e.target.value)} onBlur={commit}
+          onChange={e => { setText(e.target.value); typed.current = e.target.value }} onBlur={commit}
           className={`input text-sm w-16 text-center py-1 ${err ? 'border-red-400 bg-red-50' : ''}`} />
         {busy && <Loader2 size={12} className="animate-spin text-gray-400" />}
       </div>

@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase/singleton'
+import { useUnsaved } from '@/lib/hooks/useUnsaved'
 import { readAll } from '@/lib/rapport'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
@@ -78,6 +79,8 @@ export default function LesdoelenPage() {
   const [openComment, setOpenComment] = useState<Set<string>>(new Set())
   const [sel, setSel] = useState<{ lineId: string; goalId: string } | null>(null)
   const [comments, setComments] = useState<Record<string, string>>({})   // unsaved general comments
+
+  useUnsaved(Object.keys(comments).length + Object.keys(goalDrafts).length > 0, 'Er staat commentaar op deze pagina dat nog niet bewaard is. Toch weggaan?', true)
 
   const isStaff = profile ? ['admin', 'super_admin', 'teacher', 'leerlingenbegeleiding'].includes(profile.role) : false
 
@@ -319,18 +322,21 @@ export default function LesdoelenPage() {
 
   // "Per leerling": save what is still being typed, close, go to the next one.
   async function finish(r: Row, next: Row | null) {
-    if (comments[r.line.id] !== undefined && !(await saveGeneralComment(r))) return   // the message stays on screen
+    // When one of these fails, the message stays on screen and the subject stays open.
+    for (const g of goals) if (!(await saveGoalComment(r, g.id))) return
+    if (!(await saveGeneralComment(r))) return
     if (await setDone(r, true) && next) { setCur(next.line.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   }
 
-  async function saveGoalComment(r: Row, goalId: string) {
+  async function saveGoalComment(r: Row, goalId: string): Promise<boolean> {
     const key = `${r.line.id}:${goalId}`
     const text = goalDrafts[key]
-    if (text === undefined) return
+    if (text === undefined) return true
     if (text !== (markOf(r.line.id, goalId)?.comment ?? '')) {
-      if (!(await saveMark(r, goalId, { comment: text }))) return
+      if (!(await saveMark(r, goalId, { comment: text }))) return false
     }
     setGoalDrafts(prev => { const n = { ...prev }; delete n[key]; return n })
+    return true
   }
 
   function rowStatus(r: Row): string {
