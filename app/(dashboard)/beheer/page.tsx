@@ -228,9 +228,16 @@ export default function BeheerPage() {
           <h1 className="page-title">Beheer</h1>
           <p className="page-subtitle">Gebruikers, klassen en uitnodigingen beheren</p>
         </div>
-        <Link href="/beheer/jaarovergang" className="btn-secondary text-sm py-2 px-3 flex items-center gap-1.5 flex-shrink-0">
-          <CalendarDays size={14}/> Jaarovergang
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {profile.role === 'admin' && (
+            <Link href="/beheer/ouders" className="btn-secondary text-sm py-2 px-3 flex items-center gap-1.5 flex-shrink-0">
+              <Mail size={14}/> Contactgegevens ouders
+            </Link>
+          )}
+          <Link href="/beheer/jaarovergang" className="btn-secondary text-sm py-2 px-3 flex items-center gap-1.5 flex-shrink-0">
+            <CalendarDays size={14}/> Jaarovergang
+          </Link>
+        </div>
       </div>
 
       {/* Stats */}

@@ -520,6 +520,21 @@ export const HELP_ARTICLES: HelpArticle[] = [
 
   // ── Klassen en gebruikers (bestuur) ─────────────────────────────────────
   {
+    id: 'contact-ouders', category: 'Klassen en gebruikers', for: ['admin'],
+    title: 'E-mail en telefoon van ouders invullen',
+    intro: 'Op één pagina zie je van welke leerlingen nog geen e-mailadres van een ouder bekend is.',
+    steps: [
+      'Beheer → Contactgegevens ouders.',
+      'Vul bij elke leerling het e-mailadres en het telefoonnummer in. Elk veld wordt bewaard zodra je het verlaat.',
+      'Heb je al een lijst in Excel? Klik op "Plakken uit Excel" en plak de kolommen naam van de leerling, e-mail en telefoon. Kijk na wat er herkend is en klik op Invullen.',
+    ],
+    letOp: [
+      'Plakken vult alleen lege velden in. Een naam moet precies overeenkomen; wat niet herkend wordt, zie je in de lijst.',
+      'Dezelfde gegevens staan in het dossier van de leerling. De leerkrachten van de leerling zien ze daar ook.',
+    ],
+    keywords: 'ouder ouders e-mail mailadres telefoon gsm contact excel import plakken',
+  },
+  {
     id: 'klas-aanmaken', category: 'Klassen en gebruikers', for: ['admin'],
     title: 'Een klas en een groep aanmaken',
     intro: 'Een klas is één vak voor één groep. "Arabisch – Groep 2" en "Koran – Groep 2" zijn twee klassen.',
