@@ -32,6 +32,8 @@ export interface RapportDocGoalSubject {
 }
 
 export interface RapportDocProps {
+  /** Printed at the top, so a concept on paper is never taken for the real one. */
+  draft?: boolean
   schoolName: string
   schoolLines: string[]        // address / city / email lines under the name
   logoUrl?: string | null
@@ -82,7 +84,7 @@ function ResultCell({ mode, result, mark, className = '' }: { mode: RapportMode;
 }
 
 export default function RapportDocument({
-  schoolName, schoolLines, logoUrl, logoBg, studentName, level, schoolYearName, semester, mode = 'score', lines,
+  draft, schoolName, schoolLines, logoUrl, logoBg, studentName, level, schoolYearName, semester, mode = 'score', lines,
   kind = 'cijfer', goalSubjects = [],
 }: RapportDocProps) {
   return (
@@ -108,6 +110,7 @@ export default function RapportDocument({
         .rapport-doc .rp-logo-dark{ background:#1f2937; padding:6px 10px; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
         .rapport-doc .rp-school{ text-align:left; font-size:13px; line-height:1.7; }
         .rapport-doc .rp-school .rp-name{ font-size:15px; font-weight:700; }
+        .rapport-doc .rp-draft{ border:2px solid #b45309; color:#b45309; font-weight:700; text-align:center; font-size:13px; padding:4px; margin-bottom:10px; }
         .rapport-doc hr.rp-rule{ border:0; border-top:2px solid var(--ink); margin:10px 0 0; }
         .rapport-doc .rp-meta{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:14px 0 20px; text-align:center; font-size:13px; }
         .rapport-doc .rp-lab{ color:var(--muted); font-size:12px; }
@@ -194,6 +197,7 @@ export default function RapportDocument({
       `}</style>
 
       <div className="rapport-doc">
+        {draft && <div className="rp-draft">CONCEPT: nog niet gepubliceerd</div>}
         <div className="rp-head">
           <div className="rp-brand">
             {logoUrl

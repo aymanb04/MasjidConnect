@@ -41,6 +41,9 @@ async function inChunks<T>(ids: string[], q: (chunk: string[]) => PromiseLike<{ 
   return out
 }
 
+/** A pupil in two groups ("Groep 1 / Groep 2") belongs to the print of each. */
+const groupsOf = (c: { level_snapshot: string | null }) => (c.level_snapshot || '').split(' / ')
+
 export default function RapportenAfdrukkenPage() {
   const { profile, loading: profileLoading } = useProfile()
   const router = useRouter()
@@ -138,13 +141,13 @@ export default function RapportenAfdrukkenPage() {
   }
 
   const groups = useMemo(
-    () => Array.from(new Set(cards.map(c => c.level_snapshot || ''))).sort((a, b) => a.localeCompare(b, 'nl')),
+    () => Array.from(new Set(cards.flatMap(c => groupsOf(c)))).sort((a, b) => a.localeCompare(b, 'nl', { numeric: true })),
     [cards],
   )
 
   const shown = useMemo(() => cards
     .filter(c => withDrafts || c.status === 'published')
-    .filter(c => !group || (c.level_snapshot || '') === group)
+    .filter(c => !group || groupsOf(c).includes(group))
     .sort((a, b) =>
       (a.level_snapshot || '').localeCompare(b.level_snapshot || '', 'nl') ||
       (names[a.student_id]?.last_name ?? '').localeCompare(names[b.student_id]?.last_name ?? '', 'nl') ||
@@ -210,6 +213,7 @@ export default function RapportenAfdrukkenPage() {
         return (
           <RapportDocument
             key={c.id}
+            draft={c.status === 'draft'}
             schoolName={tenant?.name ?? 'MasjidConnect'}
             schoolLines={tenant ? [tenant.address, tenant.city, tenant.email].filter(Boolean) : []}
             logoUrl={tenant?.logo_url}

@@ -377,3 +377,33 @@ export function countIncompleteCards(found: Map<string, Map<string, MissingParts
   for (const perClass of Array.from(found.values())) if (Array.from(perClass.values()).some(p => p.hasScore)) n++
   return n
 }
+
+/**
+ * Card id → subjects whose stored score is not what the gradebook gives now: a
+ * score came in after "Scores bijwerken", or someone typed another score on the
+ * rapport. Only callers who may read all these classes (an admin) can ask this.
+ */
+export async function outdatedScores(
+  cards: { id: string; student_id: string; school_year_id: string; semester: 1 | 2 }[],
+): Promise<Map<string, string[]>> {
+  const lines = await readAll<{ rapport_card_id: string; class_id: string; result: number | null }>(cards.map(c => c.id), (ids, from, to) =>
+    getSupabase().from('rapport_lines').select('rapport_card_id, class_id, result').in('rapport_card_id', ids).order('id').range(from, to))
+  const found = new Map<string, string[]>()
+  const todo = [...cards]
+  // One pupil is about ten small reads; five pupils at a time keeps a whole school short.
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    for (let card = todo.shift(); card; card = todo.shift()) {
+      let now: RapportLineDraft[] = []
+      try { now = (await computeRapportLines(card.student_id, card.school_year_id, card.semester)).lines }
+      catch (e) { if (!(e instanceof SkipError)) throw e }   // no classes any more: nothing to compare with
+      const id = card.id
+      const other = now.filter(n => {
+        const l = lines.find(x => x.rapport_card_id === id && x.class_id === n.class_id)
+        const a = n.result === null ? null : Number(n.result), b = l?.result === null || l?.result === undefined ? null : Number(l.result)
+        return a === null || b === null ? a !== b : Math.abs(a - b) > 0.051
+      }).map(n => n.subject_snapshot)
+      if (other.length) found.set(id, other)
+    }
+  }))
+  return found
+}

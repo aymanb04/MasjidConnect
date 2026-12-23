@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase/singleton'
-import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, readAll } from '@/lib/rapport'
+import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, outdatedScores, readAll } from '@/lib/rapport'
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
@@ -352,6 +352,16 @@ export default function RapportenPage() {
       // (An eindrapport takes over the semester results; they were checked there.)
       if (kind === 'cijfer') partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester }))))
     } catch (e) { console.error(e); partialErr = true }
+    // A score that came in after the rapporten were made is not on them yet.
+    let changed: string[] = [], changedErr = false
+    if (kind === 'cijfer') {
+      setBulk(true)
+      try {
+        const found = await outdatedScores(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester })))
+        changed = drafts.filter(s => found.has(cards[s.id].id)).map(s => `${s.first_name} ${s.last_name}`)
+      } catch (e) { console.error(e); changedErr = true }
+      setBulk(false)
+    }
     if (!await ask(
       `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
       // Without this the warning below silently vanished on a failed check.
@@ -362,7 +372,9 @@ Let op: ${emptyCards} ${emptyCards === 1 ? 'rapport heeft' : 'rapporten hebben'}
       (partialCards ? `
 
 Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebben'} een vak met een onvolledige score: berekend zonder een onderdeel van de puntenverdeling (bv. het examen ontbreekt nog). Open het rapport om te zien welk.` : '') +
-      (partialErr ? `\n\nLet op: kon niet controleren of er onvolledige scores zijn.` : '') + old
+      (partialErr ? `\n\nLet op: kon niet controleren of er onvolledige scores zijn.` : '') +
+      (changed.length ? `\n\nLet op: bij ${changed.length} ${changed.length === 1 ? 'leerling' : 'leerlingen'} is een score anders dan in de Puntenlijst nu (${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ', …' : ''}). Niet met de hand aangepast? Annuleer en klik eerst op "Scores bijwerken".` : '') +
+      (changedErr ? `\n\nLet op: kon niet nakijken of de scores nog kloppen met de Puntenlijst.` : '') + old
     )) return
     await runBulk('gepubliceerd', drafts, async s => {
       checkOld(s.id)

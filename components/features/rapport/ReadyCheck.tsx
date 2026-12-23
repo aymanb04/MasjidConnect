@@ -64,6 +64,11 @@ export function ReadyCheck({ tenantId, yearId, semester }: { tenantId: string; y
                     <Link href={`/klassen/${c.id}/scores`} className="font-medium underline">Puntenlijst openen</Link>
                   </p>
                 )}
+                {c.left.length > 0 && (
+                  <p className="mt-0.5 text-amber-800">
+                    Niet meer in deze klas, maar wel punten van dit semester: {c.left.join(', ')}. Die punten staan niet op het rapport.
+                  </p>
+                )}
               </li>
             ))}
           </ul>

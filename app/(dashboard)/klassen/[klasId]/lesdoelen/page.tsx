@@ -291,15 +291,16 @@ export default function LesdoelenPage() {
     if (failed) setMsg({ kind: 'err', text: `${failed} van ${todo.length} lesdoelen konden niet worden opgeslagen.` })
   }
 
-  async function saveGeneralComment(r: Row) {
+  async function saveGeneralComment(r: Row): Promise<boolean> {
     const text = comments[r.line.id]
-    if (text === undefined || text === (r.line.comment ?? '')) return
+    if (text === undefined || text === (r.line.comment ?? '')) return true
     const { data, error } = await getSupabase().from('rapport_lines')
       .update({ comment: text, updated_by: profile!.id, ...(r.line.done_at && !text.trim() ? { done_at: null } : {}) })
       .eq('id', r.line.id).select('id, rapport_card_id, comment, done_at').maybeSingle()
-    if (error || !data) { if (error) console.error(error); setMsg({ kind: 'err', text: `Commentaar van ${r.name} opslaan mislukt.` }); return }
+    if (error || !data) { if (error) console.error(error); setMsg({ kind: 'err', text: `Commentaar van ${r.name} opslaan mislukt.` }); return false }
     setRows(prev => prev.map(x => x.line.id === r.line.id ? { ...x, line: data as Line } : x))
     setComments(prev => { const n = { ...prev }; delete n[r.line.id]; return n })
+    return true
   }
 
   async function setDone(r: Row, done: boolean, quiet = false): Promise<boolean> {
@@ -318,7 +319,7 @@ export default function LesdoelenPage() {
 
   // "Per leerling": save what is still being typed, close, go to the next one.
   async function finish(r: Row, next: Row | null) {
-    if (comments[r.line.id] !== undefined) await saveGeneralComment(r)
+    if (comments[r.line.id] !== undefined && !(await saveGeneralComment(r))) return   // the message stays on screen
     if (await setDone(r, true) && next) { setCur(next.line.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   }
 

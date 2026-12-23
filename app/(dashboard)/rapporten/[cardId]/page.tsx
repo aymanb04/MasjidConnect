@@ -10,8 +10,9 @@ import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import RapportDocument from '@/components/features/rapport/RapportDocument'
 import { ScrollX } from '@/components/ui/ScrollX'
 import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw, CircleCheck } from 'lucide-react'
-import { recalculateCard, findMissingParts, type MissingParts } from '@/lib/rapport'
+import { recalculateCard, findMissingParts, outdatedScores, type MissingParts } from '@/lib/rapport'
 import { outdatedYearCards } from '@/lib/rapport-year'
+import { parseScore, showScore } from '@/lib/parse-score'
 import { MARKS, markLabel, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { loadGoals, loadGoalMarks, goalLineProblem, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
 import { confirmSeen, seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
@@ -38,6 +39,8 @@ export default function RapportCardPage() {
 
   const [card, setCard]       = useState<Card | null>(null)
   const [lines, setLines]     = useState<Line[]>([])
+  // The lines as they were loaded or last saved: what differs is what this person changed.
+  const [base, setBase]       = useState<Line[]>([])
   const [student, setStudent] = useState<{ first_name: string; last_name: string } | null>(null)
   const [tenant, setTenant]   = useState<any>(null)
   const [yearName, setYearName] = useState('')
@@ -98,7 +101,7 @@ export default function RapportCardPage() {
     // A failed lines read showed (and printed) a report card with no subjects.
     const firstErr = lnErr || stErr || tnErr || yrErr
     if (firstErr) { console.error(firstErr); setLoadErr(firstErr); setLoading(false); return }
-    setLines((ln ?? []) as Line[])
+    setLines((ln ?? []) as Line[]); setBase((ln ?? []) as Line[])
     setStudent(st ?? null)
     setTenant(tn ?? null)
     setYearName(yr?.name ?? '')
@@ -161,6 +164,43 @@ export default function RapportCardPage() {
     updateLine(id, { ...patch, done_at: null })
   }
 
+  const EDITS = ['result', 'mark', 'comment'] as const
+  const norm = (l: Partial<Line> | undefined, f: typeof EDITS[number]) =>
+    f === 'comment' ? (l?.comment ?? '') : f === 'mark' ? (l?.mark ?? null) : l?.result === null || l?.result === undefined ? null : Number(l.result)
+  const edited = (l: Line) => { const b = base.find(x => x.id === l.id); return EDITS.filter(f => !Object.is(norm(l, f), norm(b, f))) }
+
+  type Stored = Pick<Line, 'id' | 'result' | 'mark' | 'comment' | 'done_at'> & { updated_at: string }
+  /** The lines as they are in the database now, or why saving is not possible. */
+  async function readStored(): Promise<{ stored: Map<string, Stored> } | { why: string }> {
+    const supabase = getSupabase()
+    const [c, ln] = await Promise.all([
+      supabase.from('rapport_cards').select('status').eq('id', card!.id).maybeSingle(),
+      supabase.from('rapport_lines').select('id, result, mark, comment, done_at, updated_at').eq('rapport_card_id', card!.id),
+    ])
+    if (c.error || ln.error) { console.error(c.error ?? ln.error); return { why: 'Niet bewaard. Kijk of je internet hebt en probeer het opnieuw.' } }
+    if (c.data?.status !== card!.status) return { why: c.data?.status === 'published'
+      ? 'Niet bewaard: dit rapport is intussen gepubliceerd. Kopieer wat je typte en herlaad de pagina.'
+      : 'Niet bewaard: dit rapport is intussen veranderd. Kopieer wat je typte en herlaad de pagina.' }
+    return { stored: new Map((ln.data ?? []).map(l => [l.id, l as Stored])) }
+  }
+
+  /** Save only the fields this person changed. 'clash' = someone else changed the same field meanwhile. */
+  async function storeLine(l: Line, s: Stored | undefined, extra: Partial<Line> = {}): Promise<'ok' | 'clash' | 'failed'> {
+    const b = base.find(x => x.id === l.id), fields = edited(l)
+    if (!s || !b) return 'clash'
+    if (fields.some(f => !Object.is(norm(s, f), norm(b, f)) && !Object.is(norm(s, f), norm(l, f)))) return 'clash'
+    const patch: Record<string, unknown> = { updated_by: profile!.id, ...Object.fromEntries(fields.map(f => [f, f === 'comment' ? l.comment ?? '' : l[f]])), ...extra }
+    // A closed subject that was edited is open again until it is closed once more.
+    if (markMode && fields.length && !('done_at' in extra)) patch.done_at = null
+    const { data, error } = await getSupabase().from('rapport_lines').update(patch).eq('id', l.id).eq('updated_at', s.updated_at)
+      .select('id, result, mark, comment, done_at').maybeSingle()
+    if (error) { console.error(error); return 'failed' }
+    if (!data) return 'clash'   // changed a moment ago, or not allowed (any more)
+    const take = (prev: Line[]) => prev.map(x => (x.id === l.id ? { ...x, ...data } : x))
+    setLines(take); setBase(take)
+    return 'ok'
+  }
+
   // "Afronden": save this subject and close it. The database checks the comment
   // rule too (migration 53) and records who closed it.
   async function setDone(l: Line, done: boolean) {
@@ -170,16 +210,15 @@ export default function RapportCardPage() {
       if (why) { setSaveMsg({ kind: 'err', text: `${l.subject_snapshot}: ${why}.` }); return }
     }
     setSaving(true)
-    const { data, error } = await getSupabase().from('rapport_lines')
-      .update({ mark: l.mark, comment: l.comment ?? '', updated_by: profile!.id, done_at: done ? new Date().toISOString() : null })
-      .eq('id', l.id).select('done_at').maybeSingle()
+    const now = await readStored()
+    const how = 'why' in now ? null : await storeLine(l, now.stored.get(l.id), { done_at: done ? new Date().toISOString() : null })
     setSaving(false)
-    if (error || !data) {
-      if (error) console.error(error)
-      setSaveMsg({ kind: 'err', text: done ? `${l.subject_snapshot} afronden mislukt. Probeer het opnieuw.` : 'Heropenen mislukt.' })
+    if (how !== 'ok') {
+      setSaveMsg({ kind: 'err', text: 'why' in now ? now.why
+        : how === 'clash' ? `${l.subject_snapshot}: iemand anders heeft dit vak intussen aangepast. Kopieer wat je typte en herlaad de pagina.`
+        : done ? `${l.subject_snapshot} afronden mislukt. Probeer het opnieuw.` : 'Heropenen mislukt.' })
       return
     }
-    updateLine(l.id, { done_at: data.done_at })
     setSaveMsg({ kind: 'ok', text: done ? `${l.subject_snapshot} is afgerond.` : `${l.subject_snapshot} is weer open.` })
   }
 
@@ -188,30 +227,27 @@ export default function RapportCardPage() {
   // whole report card had no way to tell whether any of it had been written.
   async function saveChanges() {
     if (!card) return
-    setSaving(true)
     setSaveMsg(null)
-    const supabase = getSupabase()
-    const mine = lines.filter(canEditLine)
-    const failed: string[] = []
-    for (const l of mine) {
-      // Mark mode: the score is the gradebook's hint and stays as worked out.
-      // A closed line that was edited was reopened on screen (done_at null);
-      // sending done_at only to clear it keeps a closed line's own timestamp.
-      const patch = markMode
-        ? { mark: l.mark, comment: l.comment ?? '', updated_by: profile!.id, ...(l.done_at ? {} : { done_at: null }) }
-        : { result: l.result, comment: l.comment ?? '', updated_by: profile!.id }
-      const { error } = await supabase.from('rapport_lines').update(patch).eq('id', l.id)
-      if (error) {
-        console.error(error)
-        failed.push(l.id)
-      }
+    const todo = lines.filter(l => canEditLine(l) && edited(l).length)
+    if (!todo.length) { setSaveMsg({ kind: 'ok', text: 'Alles is al opgeslagen.' }); return }
+    const wrong = todo.filter(l => l.result !== null && !(Number(l.result) >= 0 && Number(l.result) <= 100))
+    if (wrong.length) { setSaveMsg({ kind: 'err', text: `Niet bewaard: geef een score van 0 tot 100 bij ${wrong.map(l => l.subject_snapshot).join(', ')}.` }); return }
+    setSaving(true)
+    const now = await readStored()
+    if ('why' in now) { setSaving(false); setSaveMsg({ kind: 'err', text: now.why }); return }
+    const clash: string[] = [], failed: string[] = []
+    for (const l of todo) {
+      const how = await storeLine(l, now.stored.get(l.id))
+      if (how !== 'ok') (how === 'clash' ? clash : failed).push(l.subject_snapshot ?? 'een vak')
     }
     setSaving(false)
-    setSaveMsg(
-      failed.length === 0
-        ? { kind: 'ok', text: `Opgeslagen (${mine.length} ${mine.length === 1 ? 'regel' : 'regels'}).` }
-        : { kind: 'err', text: `${failed.length} van ${mine.length} regels konden niet worden opgeslagen. Probeer het opnieuw.` }
-    )
+    const saved = todo.length - clash.length - failed.length
+    setSaveMsg(clash.length || failed.length
+      ? { kind: 'err', text: [
+          failed.length ? `Niet bewaard: ${failed.join(', ')}. Probeer het opnieuw.` : '',
+          clash.length ? `Niet bewaard: ${clash.join(', ')}, want iemand anders heeft dat intussen aangepast. Kopieer wat je typte en herlaad de pagina.` : '',
+          saved ? `De rest is opgeslagen.` : '' ].filter(Boolean).join(' ') }
+      : { kind: 'ok', text: `Opgeslagen (${saved} ${saved === 1 ? 'vak' : 'vakken'}).` })
   }
 
   // The card's scores are a snapshot from the day it was made.
@@ -250,15 +286,16 @@ export default function RapportCardPage() {
 
   // What families will see is what is stored, not what is on this screen.
   async function notPublishable(): Promise<string | null> {
-    const { data, error } = await getSupabase().from('rapport_lines').select('id, result, mark, comment').eq('rapport_card_id', card!.id)
-    if (error) { console.error(error); return 'Publiceren mislukt: kon het rapport niet nakijken. Probeer het opnieuw.' }
-    const stored = new Map((data ?? []).map(l => [l.id, l]))
-    const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
-    const same = stored.size === lines.length && lines.every(l => {
-      const s = stored.get(l.id)
-      return !!s && num(s.result) === num(l.result) && (s.mark ?? null) === (l.mark ?? null) && (s.comment ?? '') === (l.comment ?? '')
+    if (lines.some(l => canEditLine(l) && edited(l).length)) return 'Nog niet gepubliceerd: op dit scherm staan wijzigingen die nog niet opgeslagen zijn. Klik eerst op Opslaan.'
+    const now = await readStored()
+    if ('why' in now) return now.why.replace('Niet bewaard', 'Nog niet gepubliceerd').replace('Kopieer wat je typte en herlaad', 'Herlaad')
+    const same = now.stored.size === base.length && base.every(b => {
+      const s = now.stored.get(b.id)
+      return !!s && EDITS.every(f => Object.is(norm(s, f), norm(b, f)))
     })
-    return same ? null : 'Nog niet gepubliceerd: op dit scherm staan wijzigingen die nog niet opgeslagen zijn. Klik eerst op Opslaan.'
+    if (same) return null
+    await loadData()
+    return 'Nog niet gepubliceerd: iemand anders heeft dit rapport intussen aangepast. Je ziet nu de nieuwste versie. Kijk ze na en klik opnieuw op Publiceren.'
   }
 
   async function togglePublish() {
@@ -297,12 +334,20 @@ export default function RapportCardPage() {
       if (!await ask(`Dit rapport publiceren? De leerling en de ouders zien het dan meteen.` +
         (open ? `\n\nLet op: ${open} ${open === 1 ? 'vak is' : 'vakken zijn'} nog niet afgerond door de leerkracht.` : ''))) return
     } else if (next === 'published') {
+      let old: string[] | null = []
+      if (!eind) {
+        setPublishing(true)
+        try { old = (await outdatedScores([card])).get(card.id) ?? [] } catch (e) { console.error(e); old = null }
+        setPublishing(false)
+      }
       const empty = lines.filter(l => l.result === null).length
       const partial = lines.filter(l => l.result !== null && missing.get(l.class_id)?.missing.length).length
       const notes = [
         empty ? `${empty} ${empty === 1 ? 'vak heeft' : 'vakken hebben'} nog geen score.` : '',
         partial ? `${partial} ${partial === 1 ? 'vak heeft een score' : 'vakken hebben een score'} die berekend is zonder een onderdeel van de puntenverdeling (zie de oranje melding).` : '',
         missingErr ? 'Kon niet controleren of er onderdelen ontbreken.' : '',
+        old === null ? 'Kon niet nakijken of de scores nog kloppen met de Puntenlijst.'
+          : old.length ? `De score van ${old.join(', ')} is anders dan in de Puntenlijst nu. Is dat niet met de hand aangepast? Klik dan eerst op "Scores bijwerken".` : '',
       ].filter(Boolean)
       if (notes.length && !await ask(`Dit rapport publiceren? De leerling en de ouders zien het dan meteen.\n\nLet op: ${notes.join(' ')}`)) return
     }
@@ -491,10 +536,8 @@ export default function RapportCardPage() {
                   </div>
                   <div>
                     <div className="flex items-center gap-1">
-                      <input type="number" min="0" max="100" step="0.1"
-                        value={l.result ?? ''} disabled={!editableLine}
-                        onChange={e => updateLine(l.id, { result: e.target.value === '' ? null : parseFloat(e.target.value) })}
-                        className="input text-sm py-1.5 w-20 disabled:bg-gray-50 disabled:text-gray-500" placeholder="—" />
+                      <PercentInput value={l.result} disabled={!editableLine} label={`Score ${l.subject_snapshot ?? ''}`}
+                        onChange={result => updateLine(l.id, { result })} />
                       <span className="text-sm text-gray-400">%</span>
                     </div>
                     {card.status === 'draft' && missing.get(l.class_id)?.missing.length ? (
@@ -523,6 +566,7 @@ export default function RapportCardPage() {
       {/* live print preview / the printed document */}
       <ScrollX className="card p-4" hint="Veeg opzij om het hele rapport te zien">
         <RapportDocument
+          draft={card.status === 'draft'}
           schoolName={tenant?.name ?? 'MasjidConnect'}
           schoolLines={schoolLines}
           logoUrl={tenant?.logo_url}
@@ -556,6 +600,19 @@ export default function RapportCardPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** A score of 0-100 with a comma or a point. What is not a number is passed on as NaN, so it is never saved. */
+function PercentInput({ value, disabled, label, onChange }: { value: number | null; disabled: boolean; label: string; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(showScore(value))
+  // Changed from outside ("Scores bijwerken"): follow it. While typing the two agree.
+  useEffect(() => { setText(t => (Object.is(parseScore(t), value === null ? null : Number(value)) ? t : Number.isNaN(value) ? t : showScore(value))) }, [value])
+  const wrong = value !== null && !(Number(value) >= 0 && Number(value) <= 100)
+  return (
+    <input type="text" inputMode="decimal" value={text} disabled={disabled} aria-label={label} aria-invalid={wrong} placeholder="—"
+      onChange={e => { setText(e.target.value); onChange(parseScore(e.target.value)) }}
+      className={`input text-sm py-1.5 w-20 disabled:bg-gray-50 disabled:text-gray-500 ${wrong ? 'border-red-400 bg-red-50' : ''}`} />
   )
 }
 

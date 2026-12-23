@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { parseScore } from '@/lib/parse-score'
 import { supabase } from '@/lib/supabase/singleton'
 import { CheckCircle2, Download, MessageSquare, Star, ChevronDown, ChevronUp, Loader2, ListChecks, Pencil, UserX } from 'lucide-react'
 import { formatFileSize, getFileIcon, formatDateTime, cn } from '@/lib/utils'
@@ -157,13 +158,21 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
         const row = document.querySelector<HTMLElement>(`[data-grade-row="${next.student_id}"]`)
         const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         row?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
-        row?.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true })
+        row?.querySelector<HTMLInputElement>('input[data-score]')?.focus({ preventScroll: true })
       })
     }, 650)
   }
 
   async function saveFeedback(entry: RosterEntry) {
     const fb = getFb(entry.student_id)
+    // Whole points only: that is how homework is stored (7,5 used to become 7 or 75).
+    const points = parseScore(String(fb.score ?? ''))
+    if (points !== null && (!Number.isInteger(points) || (maxScore && points > maxScore))) {
+      setRowErr(prev => ({ ...prev, [entry.student_id]: Number.isNaN(points) ? 'Niet bewaard: dit is geen getal.'
+        : maxScore && points > maxScore ? `Niet bewaard: het maximum is ${maxScore}.`
+        : 'Niet bewaard: huiswerk krijgt hele punten. Rond af naar boven of naar beneden.' }))
+      return
+    }
     const firstScore = entry.submission?.submission_feedback?.[0]?.score == null && !saved.has(entry.student_id) && fb.score !== ''
     setSaving(entry.student_id)
     setError('')
@@ -192,7 +201,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
           ? { id: entry.submission.submission_feedback[0].id } : {}),
         submission_id: submissionId,
         teacher_id: uid,
-        score: fb.score !== '' ? parseInt(fb.score) : null,
+        score: points,
         comment: fb.comment || null,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'submission_id' })
@@ -439,9 +448,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                             {maxScore ? `Punten (max ${maxScore})` : 'Punten'}
                           </label>
                           <input
-                            type="number"
-                            min={0}
-                            max={maxScore ?? undefined}
+                            type="text" inputMode="decimal" data-score
                             value={feedbacks[entry.student_id]?.score !== undefined
                               ? feedbacks[entry.student_id].score
                               : String(hasFb?.score ?? '')}
