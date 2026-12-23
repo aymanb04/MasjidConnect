@@ -88,6 +88,11 @@ export function handedInSomething(sub: any): boolean {
   return String(sub.text_content ?? '').trim() !== '' || (sub.submission_files?.length ?? 0) > 0
 }
 
+/** False for a hand-in that broke off halfway: 'draft' = its files are not linked yet. */
+export function isHandedIn(sub: any): boolean {
+  return !!sub && sub.status !== 'draft' && (sub.status !== 'submitted' || handedInSomething(sub))
+}
+
 export function getSubmissionStatusBadge(status: string): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
     draft:     { label: 'Concept',    color: 'bg-gray-100 text-gray-600' },

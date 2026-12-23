@@ -33,6 +33,9 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
   const [error,    setError]    = useState('')
   const [loadFailed, setLoadFailed] = useState(false)   // the save diffs against what loaded
   const [addSelect, setAddSelect] = useState('')
+  // Something is saved, but not everything: Beheer must reload when this closes.
+  const [partly, setPartly] = useState(false)
+  const close = () => { if (partly) onSaved(); onClose() }
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- load once when the modal opens
   useEffect(() => { loadData() }, [])
@@ -140,9 +143,11 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
           setError('Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
           return
         }
+        setPartly(true)
       }
 
       // Remove enrollments
+      let removedAny = false
       for (const classId of Array.from(toRemove)) {
         const { error } = await supabase.from('class_students')
           .delete()
@@ -150,9 +155,12 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
           .eq('student_id', student.id)
         if (error) {
           console.error(error)
-          setError('Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
+          setError(adding.length || removedAny
+            ? 'Nog niet alles is opgeslagen: de leerling zit nog in een oude klas. Klik opnieuw op Opslaan.'
+            : 'Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
           return
         }
+        removedAny = true; setPartly(true)
       }
 
       setDone(true)
@@ -178,7 +186,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
               Verplaatsen — {student.first_name} {student.last_name}
             </span>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors p-0.5">
+          <button onClick={close} className="text-gray-400 hover:text-gray-600 transition-colors p-0.5">
             <X size={16} />
           </button>
         </div>
@@ -331,7 +339,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
         {/* Footer */}
         {!done && !loading && (
           <div className="flex gap-3 px-6 py-4 border-t border-border bg-gray-50/50">
-            <button onClick={onClose} className="btn-secondary flex-1" disabled={saving}>
+            <button onClick={close} className="btn-secondary flex-1" disabled={saving}>
               Annuleren
             </button>
             <button

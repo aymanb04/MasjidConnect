@@ -7,7 +7,7 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { withContacts } from '@/lib/profile-contacts'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, getSubmissionStatusBadge, handedInSomething, isHandedInViaApp } from '@/lib/utils'
+import { getDeadlineLabel, getSubmissionStatusBadge, isHandedIn, isHandedInViaApp } from '@/lib/utils'
 import { ArrowLeft, FileText, BookOpen, Users, Plus, Clock, GraduationCap, Mail, BarChart2, X, Loader2, SlidersHorizontal, ListChecks } from 'lucide-react'
 import Link from 'next/link'
 import { ClassLessonTimes } from '@/components/features/classes/LessonTimes'
@@ -92,7 +92,7 @@ export default function KlasDetailPage() {
       const pupilErr = subsErr || examsErr || testsErr
       if (pupilErr) { console.error(pupilErr); setLoadErr(pupilErr); setLoading(false); return }
       const map: Record<string, any> = {}
-      subs?.forEach((s: any) => { if (s.status !== 'submitted' || handedInSomething(s)) map[s.assignment_id] = s })
+      subs?.forEach((s: any) => { if (isHandedIn(s)) map[s.assignment_id] = s })
       setMySubmissions(map)
       setMyExamScores(exams ?? [])
 

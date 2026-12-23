@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, EmptyState, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, getSubmissionStatusBadge, handedInSomething, isHandedInViaApp } from '@/lib/utils'
+import { getDeadlineLabel, getSubmissionStatusBadge, isHandedIn, isHandedInViaApp } from '@/lib/utils'
 import { FileText, Clock, CheckCircle2 } from 'lucide-react'
 import Link from 'next/link'
 import CreateAssignmentButton from '@/components/features/assignments/CreateAssignmentButton'
@@ -40,7 +40,7 @@ export default function HuiswerkPage() {
           const { data: subs, error: subsErr } = await supabase.from('submissions').select('*, submission_files(id)').eq('student_id', profile!.id).in('assignment_id', data.map((a: any) => a.id))
           if (subsErr) { console.error(subsErr); setLoadErr(subsErr); setLoading(false); return }
           const map: Record<string, any> = {}
-          subs?.forEach((s: any) => { if (s.status !== 'submitted' || handedInSomething(s)) map[s.assignment_id] = s })
+          subs?.forEach((s: any) => { if (isHandedIn(s)) map[s.assignment_id] = s })
           setMySubmissions(map)
         }
       }

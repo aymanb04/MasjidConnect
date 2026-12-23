@@ -3,7 +3,7 @@
 import { useState, useRef } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { Upload, X, CheckCircle2, Loader2, FileText, RotateCcw, Star, Clock } from 'lucide-react'
-import { formatFileSize, getFileIcon, getSubmissionStatusBadge, handedInSomething, isHandedInViaApp, cn } from '@/lib/utils'
+import { formatFileSize, getFileIcon, getSubmissionStatusBadge, isHandedIn, isHandedInViaApp, cn } from '@/lib/utils'
 import { SignedFileLink } from '@/components/SignedFileLink'
 
 interface Props {
@@ -32,8 +32,8 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
   // Files already in the bucket: a second try does not send them again.
   const uploaded = useRef(new Map<File, { path: string; ok: boolean }>())
 
-  // A row without text or files is an upload that failed halfway: not handed in.
-  const sub             = existingSubmission?.status === 'submitted' && !handedInSomething(existingSubmission) ? null : existingSubmission
+  // A hand-in that broke off halfway counts as not handed in.
+  const sub             = isHandedIn(existingSubmission) ? existingSubmission : null
   const sb              = sub ? getSubmissionStatusBadge(sub.status) : null
   const feedback        = sub?.submission_feedback?.[0]
   const isGraded        = sub?.status === 'graded'
@@ -73,12 +73,18 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
     setError(rejected.length ? `Niet toegevoegd: ${rejected.join(', ')}` : '')
   }
 
-  function removeFile(file: File) {
-    setFiles(prev => prev.filter(f => f !== file))
+  async function removeFile(file: File) {
     const up = uploaded.current.get(file)
-    if (!up) return
-    uploaded.current.delete(file)
-    supabase.storage.from('submission-files').remove([up.path]).then(({ error }) => { if (error) console.error(error) })
+    if (up) {
+      // Its row first: that one can exist when only the answer of the last try got
+      // lost, and the teacher would then see a file that does not open.
+      const { error: rowErr } = await supabase.from('submission_files').delete().eq('file_url', up.path)
+      if (rowErr) { console.error(rowErr); setError(`${file.name} kon niet worden weggehaald. Probeer het opnieuw.`); return }
+      uploaded.current.delete(file)
+      const { error: objErr } = await supabase.storage.from('submission-files').remove([up.path])
+      if (objErr) console.error(objErr)
+    }
+    setFiles(prev => prev.filter(f => f !== file))
   }
 
   async function handleSubmit() {
@@ -112,7 +118,8 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
           assignment_id: assignmentId,
           student_id: userId,
           text_content: text || null,
-          status: 'submitted',
+          // Only 'submitted' once the files are linked too, a few lines down.
+          status: files.length && !sub ? 'draft' : 'submitted',
           submitted_at: new Date().toISOString(),
         }, { onConflict: 'assignment_id,student_id' })
         .select()
@@ -135,6 +142,11 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
           const { error: rowErr } = await supabase.from('submission_files').insert(rows)
           if (rowErr) throw rowErr
         }
+        if (!sub) {
+          const { data: done, error: doneErr } = await supabase.from('submissions')
+            .update({ status: 'submitted' }).eq('id', submission.id).select('id')
+          if (doneErr || !done?.length) throw doneErr ?? new Error('submission not updated')
+        }
       }
       uploaded.current.clear()
       setSuccess(new Date())
@@ -143,7 +155,9 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
     } catch (e: any) {
       // Never surface e.message: it is the raw English Postgres/Storage string.
       console.error(e)
-      setError('Indienen mislukt: je taak is nog niet ingediend. Probeer het opnieuw.')
+      setError(sub
+        ? 'Je wijziging is niet helemaal bewaard. Klik opnieuw op Opnieuw indienen.'
+        : 'Indienen mislukt: je taak is nog niet ingediend. Probeer het opnieuw.')
     } finally {
       setLoading(false)
     }
