@@ -211,6 +211,16 @@ q < supabase/64_rollback.sql >/dev/null || { echo "FAIL  64_rollback.sql"; exit 
 gone64=$(echo "SELECT to_regclass('public.koran_turns') IS NULL AND to_regprocedure('public.koran_turn_allowed(uuid,uuid)') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'classes' AND column_name = 'koran_turns')" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/64_koran_turns.sql ) | q >/dev/null || { echo "FAIL  re-applying 64"; exit 1; }
 [ "$gone64" = "t" ] && echo "PASS  64_rollback removes everything it added" || echo "FAIL  64_rollback leaves something behind"
+echo "── beoordelingen per semester (65)"
+sem65=$(q < scripts/rls-bench/58_scores_per_semester.sql) || { echo "FAIL  58_scores_per_semester.sql"; exit 1; }
+echo "$sem65"
+# The rollback keeps every score of semester 1.
+before65=$(echo "SELECT count(*) FROM category_scores" | q)
+echo "INSERT INTO category_scores (category_id, student_id, semester, score, max_score) SELECT category_id, student_id, 2, 5, 10 FROM category_scores WHERE semester = 1 LIMIT 1" | q >/dev/null
+q < supabase/65_rollback.sql >/dev/null || { echo "FAIL  65_rollback.sql"; exit 1; }
+after65=$(echo "SELECT count(*) FROM category_scores" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/65_scores_per_semester.sql ) | q >/dev/null || { echo "FAIL  re-applying 65"; exit 1; }
+[ "$before65" = "$after65" ] && echo "PASS  65_rollback keeps the $after65 scores of semester 1" || echo "FAIL  65_rollback: $before65 -> $after65 scores"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -276,6 +286,9 @@ echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy check
 echo "$koran" | grep -q "^FAIL" && { echo "FAIL  Koran-beurten checks (above)"; fail=1; }
 echo "$koran" | grep -q "^PASS" || { echo "FAIL  Koran-beurten checks printed nothing"; fail=1; }
 [ "$gone64" = "t" ]        || { echo "FAIL  64_rollback (above)"; fail=1; }
+echo "$sem65" | grep -q "^FAIL" && { echo "FAIL  beoordelingen per semester checks (above)"; fail=1; }
+echo "$sem65" | grep -q "^PASS" || { echo "FAIL  beoordelingen per semester checks printed nothing"; fail=1; }
+[ "$before65" = "$after65" ] || { echo "FAIL  65_rollback (above)"; fail=1; }
 echo "$eind" | grep -q "^FAIL" && { echo "FAIL  eindrapport checks (above)"; fail=1; }
 echo "$eind" | grep -q "^PASS" || { echo "FAIL  eindrapport checks printed nothing"; fail=1; }
 [ "$ok63" = "1" ]          || { echo "FAIL  63_rollback (above)"; fail=1; }

@@ -56,7 +56,7 @@ export async function pupilClassesAndLevel(
 }
 
 /** The day semester 2 starts in this school year, or null when the school has not set it. */
-async function semester2Start(yearId: string): Promise<string | null> {
+export async function semester2Start(yearId: string): Promise<string | null> {
   const { data, error } = await getSupabase().from('school_years').select('semester2_start').eq('id', yearId).maybeSingle()
   if (error) throw new Error(`schooljaar laden mislukt: ${error.message}`)
   return data?.semester2_start ?? null
@@ -93,7 +93,7 @@ export async function computeRapportLines(
     .select('id, class_id, name, source, weight, sort_order').in('class_id', classIds).order('sort_order'), 'puntenverdeling')
   const csList = must<any[]>(catList.length
     ? await supabase.from('category_scores').select('category_id, score, max_score')
-        .eq('student_id', studentId).in('category_id', catList.map((c: any) => c.id))
+        .eq('student_id', studentId).eq('semester', semester).in('category_id', catList.map((c: any) => c.id))
     : none, 'punten per onderdeel')
   // Exams were never part of the old average; a weighted class can now count them.
   const examList = must<any[]>(await supabase.from('exam_scores')
@@ -261,7 +261,7 @@ export async function readAll<T>(
  *
  * Mirrors computeRapportLines: homework counts once a published assignment with
  * a maximum has a score, a test once a test with a maximum has a score (both
- * only for work of the card's semester, see lib/semester), the exam per semester, a handmatig part once the teacher filled it in.
+ * only for work of the card's semester, see lib/semester), the exam and a handmatig part per semester, once the teacher filled them in.
  *
  * `onlyClasses`: restrict to these classes (a teacher may only read the scores of
  * classes they teach; anything else would show as "missing").
@@ -287,7 +287,7 @@ export async function findMissingParts(
   const weighted = Array.from(new Set(cats.map(c => c.class_id as string)))
   const bySource = (s: string) => Array.from(new Set(cats.filter(c => c.source === s).map(c => c.class_id as string)))
 
-  const have = new Set<string>()   // "source|student|class|semester" or "handmatig|student|category"
+  const have = new Set<string>()   // "source|student|class|semester" or "handmatig|student|category|semester"
   // Homework and tests count per semester too, once the school has set the start of semester 2.
   const s2 = new Map<string, string | null>()
   for (const y of Array.from(new Set(cards.map(c => c.school_year_id)))) s2.set(y, await semester2Start(y))
@@ -346,8 +346,8 @@ export async function findMissingParts(
   const manual = cats.filter(c => c.source === 'handmatig')
   if (manual.length) {
     const cs = await readAll<any>(manual.map(c => c.id), (ids, from, to) =>
-      supabase.from('category_scores').select('category_id, student_id').in('category_id', ids).order('id').range(from, to))
-    for (const x of cs) have.add(`handmatig|${x.student_id}|${x.category_id}`)
+      supabase.from('category_scores').select('category_id, student_id, semester').in('category_id', ids).order('id').range(from, to))
+    for (const x of cs) have.add(`handmatig|${x.student_id}|${x.category_id}|${x.semester}`)
   }
 
   const cardById = new Map(cards.map(c => [c.id, c]))
@@ -356,7 +356,7 @@ export async function findMissingParts(
     const card = cardById.get(l.rapport_card_id)
     if (!card) continue
     const missing = cats.filter(c => c.class_id === l.class_id).filter(c =>
-      c.source === 'handmatig' ? !have.has(`handmatig|${card.student_id}|${c.id}`)
+      c.source === 'handmatig' ? !have.has(`handmatig|${card.student_id}|${c.id}|${card.semester}`)
       : !have.has(`${c.source}|${card.student_id}|${c.class_id}|${card.semester}`),
     ).map(c => String(c.name))
     if (!missing.length) continue

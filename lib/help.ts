@@ -313,9 +313,11 @@ export const HELP_ARTICLES: HelpArticle[] = [
     intro: 'Dit zijn onderdelen die je zelf een cijfer geeft. Ze staan op de Puntenlijst in de tabel Beoordelingen, als de puntenverdeling een onderdeel "Leerkracht vult zelf een cijfer in" heeft.',
     steps: [
       'Klassen → de klas → Puntenlijst → Beoordelingen.',
+      'Kies S1 of S2: elk semester heeft eigen punten. Het huidige semester staat al klaar.',
       'Vul bij de leerling zijn punt in, bijvoorbeeld 7 op 10.',
     ],
     letOp: [
+      'Het punt van S1 telt op het rapport van semester 1, dat van S2 op dat van semester 2.',
       'Laat leeg wat je nog niet beoordeeld hebt. Een leeg onderdeel telt nog niet mee; het is geen 0.',
       'Zie je de tabel Beoordelingen niet, dan heeft de klas nog geen zo’n onderdeel. Voeg het toe in de Puntenverdeling.',
     ],

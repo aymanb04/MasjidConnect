@@ -20,6 +20,17 @@ export function countsInSemester(date: string | null | undefined, semester: 1 | 
   return localDay(date) >= semester2Start ? semester === 2 : semester === 1
 }
 
+/**
+ * The semester we are in, to open a screen on. Without a start day: February to
+ * August is semester 2.
+ */
+export function currentSemester(semester2Start: string | null | undefined, now = new Date()): 1 | 2 {
+  const today = brussels.format(now)
+  if (semester2Start) return today >= semester2Start ? 2 : 1
+  const month = Number(today.slice(5, 7))
+  return month >= 2 && month <= 8 ? 2 : 1
+}
+
 /** The date that decides the semester of a homework item. */
 export function homeworkDate(a: { due_date: string | null; created_at: string | null }): string | null {
   return a.due_date ?? a.created_at

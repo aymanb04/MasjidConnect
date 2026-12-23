@@ -12,6 +12,11 @@ import { format } from 'date-fns'
 import Link from 'next/link'
 import StudentScores from '@/components/features/scores/StudentScores'
 import { computeResult, type GradeCategory } from '@/lib/grading'
+import { semester2Start } from '@/lib/rapport'
+import { currentSemester } from '@/lib/semester'
+
+/** Key of a beoordeling in catScoreMap: one per part and semester (migration 65). */
+const catKey = (categoryId: string, semester: number) => `${categoryId}:${semester}`
 
 // Route entry: students get the read-only self-scoped view; staff get the full
 // editable gradebook below.
@@ -53,6 +58,7 @@ function StaffScoresPage() {
   const [allCats, setAllCats]           = useState<GradeCategory[]>([])
   const [manualCats, setManualCats]     = useState<any[]>([])
   const [catScoreMap, setCatScoreMap]   = useState<Record<string, Record<string, { score: number; max_score: number }>>>({})
+  const [catSem, setCatSem]             = useState<1 | 2>(1)
   const [savingCat, setSavingCat]       = useState<string | null>(null)
 
   // Inline edit state for exam card
@@ -91,7 +97,7 @@ function StaffScoresPage() {
     setLoadErr(null)
 
     const [{ data: k, error: kErr }, { data: studentRows, error: sErr }, { data: a, error: aErr }, { data: exams, error: eErr }] = await Promise.all([
-      supabase.from('classes').select('id, name, color').eq('id', klasId).single(),
+      supabase.from('classes').select('id, name, color, school_year_id').eq('id', klasId).single(),
       supabase.from('class_students')
         .select('profiles!class_students_student_id_fkey(id, first_name, last_name)')
         .eq('class_id', klasId),
@@ -126,14 +132,16 @@ function StaffScoresPage() {
     const manual = cats.filter((c: any) => c.source === 'handmatig')
     setManualCats(manual)
     if (manual.length) {
+      try { setCatSem(currentSemester(await semester2Start(k!.school_year_id))) }
+      catch (e) { console.error(e); setLoadErr(e); setLoading(false); return }
       const { data: cs, error: csErr } = await supabase
-        .from('category_scores').select('category_id, student_id, score, max_score')
+        .from('category_scores').select('category_id, student_id, semester, score, max_score')
         .in('category_id', manual.map((c: any) => c.id))
       if (csErr) { console.error(csErr); setLoadErr(csErr); setLoading(false); return }
       const cm: Record<string, Record<string, { score: number; max_score: number }>> = {}
       cs?.forEach((r: any) => {
         if (!cm[r.student_id]) cm[r.student_id] = {}
-        cm[r.student_id][r.category_id] = { score: Number(r.score), max_score: Number(r.max_score) }
+        cm[r.student_id][catKey(r.category_id, r.semester)] = { score: Number(r.score), max_score: Number(r.max_score) }
       })
       setCatScoreMap(cm)
     } else {
@@ -248,8 +256,12 @@ function StaffScoresPage() {
     }
     const handmatig: Record<string, { earned: number; max: number }> = {}
     for (const c of manualCats) {
-      const cs = catScoreMap[studentId]?.[c.id]
-      if (cs) handmatig[c.id] = { earned: cs.score, max: cs.max_score }
+      for (const sem of [1, 2]) {
+        const cs = catScoreMap[studentId]?.[catKey(c.id, sem)]
+        if (!cs) continue
+        const sofar = handmatig[c.id] ?? { earned: 0, max: 0 }
+        handmatig[c.id] = { earned: sofar.earned + cs.score, max: sofar.max + cs.max_score }
+      }
     }
     return computeResult(allCats, {
       huiswerk: { earned: hwEarned, max: hwMax },
@@ -404,19 +416,20 @@ function StaffScoresPage() {
   // One mark per pupil per category. Blank clears it, which matters: a category
   // with no mark is skipped and its weight redistributed, so "leeg" is a real
   // state and not the same as a zero.
-  async function saveCategoryScore(studentId: string, cat: any, raw: string) {
-    const key = `${studentId}:${cat.id}`
-    const max = catScoreMap[studentId]?.[cat.id]?.max_score ?? 10
+  async function saveCategoryScore(studentId: string, cat: any, semester: 1 | 2, raw: string) {
+    const mapKey = catKey(cat.id, semester)
+    const key = `${studentId}:${mapKey}`
+    const max = catScoreMap[studentId]?.[mapKey]?.max_score ?? 10
     setSavingCat(key); setSaveErr(null)
 
     if (raw.trim() === '') {
       const { error } = await getSupabase().from('category_scores')
-        .delete().eq('category_id', cat.id).eq('student_id', studentId)
+        .delete().eq('category_id', cat.id).eq('student_id', studentId).eq('semester', semester)
       setSavingCat(null)
       if (error) { setSaveErr('Beoordeling verwijderen mislukt.'); return }
       setCatScoreMap(prev => {
         const next = { ...prev, [studentId]: { ...(prev[studentId] ?? {}) } }
-        delete next[studentId][cat.id]
+        delete next[studentId][mapKey]
         return next
       })
       return
@@ -429,13 +442,13 @@ function StaffScoresPage() {
       return
     }
     const { error } = await getSupabase().from('category_scores').upsert(
-      { category_id: cat.id, student_id: studentId, score, max_score: max },
-      { onConflict: 'category_id,student_id' },
+      { category_id: cat.id, student_id: studentId, semester, score, max_score: max },
+      { onConflict: 'category_id,student_id,semester' },
     )
     setSavingCat(null)
     if (error) { setSaveErr('Beoordeling opslaan mislukt.'); return }
     setCatScoreMap(prev => ({
-      ...prev, [studentId]: { ...(prev[studentId] ?? {}), [cat.id]: { score, max_score: max } },
+      ...prev, [studentId]: { ...(prev[studentId] ?? {}), [mapKey]: { score, max_score: max } },
     }))
   }
 
@@ -786,12 +799,20 @@ function StaffScoresPage() {
       {/* ── Beoordelingen card (handmatige categorieën uit de puntenverdeling) ── */}
       {students.length > 0 && manualCats.length > 0 && (
         <div className="card overflow-hidden mt-6">
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-primary-50/60">
-            <SlidersHorizontal size={16} className="text-primary-600"/>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-border bg-primary-50/60">
+            <SlidersHorizontal size={16} className="text-primary-600 flex-shrink-0"/>
             <h2 className="font-semibold text-sm text-gray-800">Beoordelingen</h2>
-            <span className="text-xs text-gray-400 ml-1">
+            <span className="text-xs text-gray-500 order-last w-full sm:order-none sm:w-auto sm:ml-1">
               Uit de puntenverdeling van deze klas. Leeg laten = telt nog niet mee.
             </span>
+            <div role="radiogroup" aria-label="Semester van de beoordelingen" className="ml-auto flex flex-shrink-0 rounded-lg border border-border overflow-hidden bg-white">
+              {([1, 2] as const).map(s => (
+                <button key={s} role="radio" aria-checked={catSem === s} aria-label={`Semester ${s}`} onClick={() => setCatSem(s)}
+                  className={`px-3 py-2 text-xs font-medium ${catSem === s ? 'bg-primary-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+                  S{s}
+                </button>
+              ))}
+            </div>
           </div>
           <ScrollX>
             <table className="w-full text-sm">
@@ -813,18 +834,19 @@ function StaffScoresPage() {
                   <tr key={s.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-4 py-3 text-gray-800 sticky left-0 bg-white z-10">{s.first_name} {s.last_name}</td>
                     {manualCats.map((c: any) => {
-                      const cur = catScoreMap[s.id]?.[c.id]
-                      const busy = savingCat === `${s.id}:${c.id}`
+                      const cur = catScoreMap[s.id]?.[catKey(c.id, catSem)]
+                      const busy = savingCat === `${s.id}:${catKey(c.id, catSem)}`
                       return (
                         <td key={c.id} className="px-4 py-2 text-center">
                           <div className="inline-flex items-center gap-1">
                             <input
-                              type="text" inputMode="decimal"
+                              key={catSem} type="text" inputMode="decimal"
+                              aria-label={`${c.name} van ${s.first_name} ${s.last_name}, semester ${catSem}`}
                               defaultValue={cur ? String(cur.score) : ''}
                               onBlur={e => {
                                 const v = e.target.value
                                 const same = cur ? String(cur.score) === v.trim() : v.trim() === ''
-                                if (!same) saveCategoryScore(s.id, c, v)
+                                if (!same) saveCategoryScore(s.id, c, catSem, v)
                               }}
                               placeholder="—"
                               className="input text-sm w-16 text-center py-1"

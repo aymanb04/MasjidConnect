@@ -148,7 +148,9 @@ export default function StudentScores() {
         .eq('student_id', sid).in('category_id', manualIds)
       if (csErr) { console.error(csErr); setLoadErr(csErr); setLoading(false); return }
       ;(cs ?? []).forEach((r: any) => {
-        handmatig[r.category_id] = { earned: Number(r.score), max: Number(r.max_score) }
+        // Both semesters together, like the exams: this page is the year so far.
+        const sofar = handmatig[r.category_id] ?? { earned: 0, max: 0 }
+        handmatig[r.category_id] = { earned: sofar.earned + Number(r.score), max: sofar.max + Number(r.max_score) }
       })
     }
 
