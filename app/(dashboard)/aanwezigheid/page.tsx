@@ -260,16 +260,19 @@ function ClassListView({
 
   // Track which classes already have a session today
   const [doneTodayIds, setDoneTodayIds] = useState<Set<string>>(new Set())
+  const [takenIds, setTakenIds] = useState<Set<string>>(new Set())   // by a colleague: a teacher can only look
 
   useEffect(() => {
     if (!canMark || classes.length === 0) return
     const ids = classes.map(c => c.id)
     supabase
       .from('attendance_sessions')
-      .select('class_id')
+      .select('class_id, teacher_id')
       .in('class_id', ids)
       .eq('session_date', today)
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) console.error(error)
+        setTakenIds(new Set(profile.role === 'teacher' ? (data ?? []).filter((r: any) => r.teacher_id !== profile.id).map((r: any) => r.class_id) : []))
         setDoneTodayIds(new Set((data ?? []).map((r: any) => r.class_id)))
       })
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on the listed deps; the loader is not memoised
@@ -347,7 +350,7 @@ function ClassListView({
                         : 'border-primary-200 bg-primary-50 text-primary-600 hover:bg-primary-100'
                     }`}
                   >
-                    {doneToday ? '✓ Aanpassen' : 'Markeren'}
+                    {!doneToday ? 'Markeren' : takenIds.has(cls.id) ? '✓ Bekijken' : '✓ Aanpassen'}
                   </button>
                 )}
                 {!isStudent && (
@@ -419,6 +422,9 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
   const [baseline, setBaseline] = useState<Record<string, AttendanceStatus>>({})  // the statuses before any tap
   // Tapped marks, kept while the list reloads because another subject was ticked.
   const carry   = useRef<Record<string, AttendanceStatus>>({})
+  // Going back by itself after saving; not any more once this screen is closed.
+  const backTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(backTimer.current), [])
   const loadRun = useRef(0)
 
   const active   = [cls, ...siblings.filter(s => alsoIds.includes(s.id))]
@@ -532,15 +538,19 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
     if (run !== loadRun.current) return
 
     // Start from what was saved: this class first, then a ticked class; else present.
+    // A colleague's list never feeds the marks that are saved here: it only shows
+    // for pupils who are in none of the subjects this person saves.
+    const own = ids.filter(c => !others[c]), theirs = ids.filter(c => others[c])
+    const canSave = (id: string) => own.some(c => enrol[id]?.includes(c))
     const init: Record<string, AttendanceStatus> = {}
     const diff = new Set<string>()
     for (const s of studs) {
-      const saved = ids.map(c => recsByClass[c]?.[s.id]).filter(Boolean) as AttendanceStatus[]
-      init[s.id] = recsByClass[cls.id]?.[s.id] ?? saved[0] ?? 'present'
+      const saved = (canSave(s.id) ? own : theirs).map(c => recsByClass[c]?.[s.id]).filter(Boolean) as AttendanceStatus[]
+      init[s.id] = saved[0] ?? 'present'
       if (new Set(saved).size > 1) diff.add(s.id)
     }
 
-    const kept = Object.fromEntries(Object.entries(carry.current).filter(([id]) => id in init))
+    const kept = Object.fromEntries(Object.entries(carry.current).filter(([id]) => id in init && canSave(id)))
     carry.current = {}
 
     setSessionOf(sessMap)
@@ -559,6 +569,7 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
 
   function pickDate(day: string) {
     carry.current = {}   // marks belong to one day
+    setStatuses({}); setBaseline({})   // also when a subject is ticked before the new day has loaded
     setDate(day)
   }
 
@@ -632,7 +643,7 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
       try { window.localStorage.setItem(groupChoiceKey(profile.id, cls.group_id), JSON.stringify(alsoIds)) } catch {}
     }
     setDone(true)
-    setTimeout(onBack, 1500)
+    backTimer.current = setTimeout(onBack, 1500)
   }
 
   const presentCount  = Object.values(statuses).filter(s => s === 'present').length
@@ -793,6 +804,7 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
               const current = statuses[student.id] ?? 'present'
               const theirs  = active.map(c => c.id).filter(id => enrolment[student.id]?.includes(id))
               const partial = multi && theirs.length < active.length
+              const locked  = !writable.some(c => theirs.includes(c.id))   // only in a colleague's list
               return (
                 <div key={student.id} className="p-3 sm:p-4">
                   <div className="flex items-center gap-3 mb-2">
@@ -825,7 +837,7 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
                           key={opt.value}
                           role="radio"
                           aria-checked={active}
-                          disabled={readOnly}
+                          disabled={locked}
                           onClick={() => setStatus(student.id, opt.value)}
                           className={`flex min-h-[2.25rem] items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium
                             transition-[background-color,color,box-shadow,transform] duration-150 motion-safe:active:scale-95
