@@ -529,7 +529,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Heb je al een lijst in Excel? Klik op "Plakken uit Excel" en plak de kolommen naam van de leerling, e-mail en telefoon. Kijk na wat er herkend is en klik op Invullen.',
     ],
     letOp: [
-      'Plakken vult alleen lege velden in. Een naam moet precies overeenkomen; wat niet herkend wordt, zie je in de lijst.',
+      'Plakken vult alleen lege velden in. De naam moet precies overeenkomen. Bij twijfel, zoals twee keer dezelfde naam, wordt een regel overgeslagen; je ziet waarom.',
       'Dezelfde gegevens staan in het dossier van de leerling. De leerkrachten van de leerling zien ze daar ook.',
     ],
     keywords: 'ouder ouders e-mail mailadres telefoon gsm contact excel import plakken',

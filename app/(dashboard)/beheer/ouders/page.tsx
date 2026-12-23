@@ -4,7 +4,7 @@
 // on one page, so an admin does not have to open each dossier. Same fields as
 // the dossier (student_details). Admin only.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Check, ClipboardPaste, Loader2, Search } from 'lucide-react'
@@ -16,12 +16,27 @@ import { emailHint, emailProblem, matchPaste, type PupilContact } from '@/lib/pa
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 
 type Field = 'email' | 'phone'
+
+/** Saves when left. Follows a value that changed elsewhere, but never while somebody is typing in it. */
+function ContactInput({ value, onSave, ...props }: { value: string; onSave: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur'>) {
+  const [draft, setDraft] = useState(value)
+  const focused = useRef(false)
+  useEffect(() => { if (!focused.current) setDraft(value) }, [value])
+  return (
+    <input {...props} value={draft} onChange={e => setDraft(e.target.value)}
+      onFocus={() => { focused.current = true }}
+      onBlur={() => { focused.current = false; onSave(draft) }}
+      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+  )
+}
+
 const COLUMN = { email: 'parent_email', phone: 'parent_phone' } as const
 
 export default function ParentContactsPage() {
   const { profile, loading: profileLoading } = useProfile()
   const router = useRouter()
   const [pupils, setPupils] = useState<PupilContact[]>([])
+  const [inactive, setInactive] = useState<{ first: string; last: string }[]>([])
   const [only, setOnly] = useState<'missing' | 'all'>('missing')
   const [group, setGroup] = useState('')
   const [search, setSearch] = useState('')
@@ -46,14 +61,16 @@ export default function ParentContactsPage() {
     setLoading(true); setLoadErr(null)
     const supabase = getSupabase(), tid = profile!.tenant_id!
     try {
-      const [people, groups] = await Promise.all([
-        readAll<{ id: string; first_name: string | null; last_name: string | null }>([tid], (ids, a, b) => supabase.from('profiles')
-          .select('id, first_name, last_name').in('tenant_id', ids).eq('role', 'student').eq('is_active', true).order('id').range(a, b)),
+      const [everyone, groups] = await Promise.all([
+        readAll<{ id: string; first_name: string | null; last_name: string | null; is_active: boolean }>([tid], (ids, a, b) => supabase.from('profiles')
+          .select('id, first_name, last_name, is_active').in('tenant_id', ids).eq('role', 'student').order('id').range(a, b)),
         loadGroupsByStudent(supabase, tid),
       ])
+      const people = everyone.filter(p => p.is_active)
+      setInactive(everyone.filter(p => !p.is_active).map(p => ({ first: p.first_name ?? '', last: p.last_name ?? '' })))
       const contacts = await loadParentContacts(supabase, people.map(p => p.id))
       const list = people.map(p => ({
-        id: p.id, name: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim(), groups: groups[p.id] ?? '',
+        id: p.id, name: `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim(), first: p.first_name ?? '', last: p.last_name ?? '', groups: groups[p.id] ?? '',
         email: contacts[p.id]?.email ?? '', phone: contacts[p.id]?.phone ?? '',
       })).sort((a, b) => a.groups.localeCompare(b.groups, 'nl', { numeric: true }) || a.name.localeCompare(b.name, 'nl'))
       setPupils(list)
@@ -85,11 +102,20 @@ export default function ParentContactsPage() {
     mark(await store([{ id: p.id, [field]: value }]) ? 'ok' : 'err')
   }
 
-  const found = useMemo(() => matchPaste(pasted, pupils), [pasted, pupils])
+  const found = useMemo(() => matchPaste(pasted, pupils, inactive), [pasted, pupils, inactive])
   async function savePaste() {
     setPasteBusy(true)
-    const n = found.fill.length
-    const ok = await store(found.fill)
+    // Somebody may have filled in a dossier since this page was opened: look
+    // again, so what is there now is not replaced.
+    let ok = false, n = 0
+    try {
+      const now = await loadParentContacts(getSupabase(), found.fill.map(f => f.id))
+      const fresh = pupils.map(p => found.fill.some(f => f.id === p.id) ? { ...p, email: now[p.id]?.email ?? '', phone: now[p.id]?.phone ?? '' } : p)
+      setPupils(fresh)
+      const { fill } = matchPaste(pasted, fresh, inactive)
+      n = fill.length
+      ok = await store(fill)
+    } catch (e) { console.error('[ouders] paste', e) }
     setPasteBusy(false)
     if (ok) { setPasted(''); setPasting(false) }
     setMsg(ok ? { ok, text: `Gegevens van ${n} ${n === 1 ? 'leerling' : 'leerlingen'} ingevuld.` }
@@ -115,10 +141,9 @@ export default function ParentContactsPage() {
     return (
       <div className="flex-1 min-w-0">
         <div className="relative">
-          <input key={p[field]} defaultValue={p[field]} type={field === 'email' ? 'email' : 'tel'} placeholder={label} autoComplete="off"
+          <ContactInput value={p[field]} type={field === 'email' ? 'email' : 'tel'} placeholder={label} autoComplete="off"
             aria-label={`${label} van ${p.name}`} aria-invalid={s === 'bad'} className="input pr-9"
-            onBlur={e => saveCell(p, field, e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+            onSave={v => saveCell(p, field, v)} />
           <span className="absolute right-3 top-1/2 -translate-y-1/2" role="status">
             {s === 'busy' && <Loader2 size={14} className="animate-spin text-gray-400" />}
             {s === 'ok' && <><Check size={15} className="text-green-600" /><span className="sr-only">Opgeslagen</span></>}
@@ -162,6 +187,16 @@ export default function ParentContactsPage() {
               {found.skipped.length > 0 && (
                 <ul className="mt-2 max-h-40 overflow-y-auto rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 space-y-1">
                   {found.skipped.map((s, i) => <li key={i} className="break-words">{s.line.replace(/\t/g, ' · ')} — {s.why}</li>)}
+                </ul>
+              )}
+              {found.fill.length > 0 && (
+                <ul className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-border divide-y divide-border text-xs">
+                  {found.fill.map(f => (
+                    <li key={f.id} className="px-3 py-1.5 break-words">
+                      <span className="font-medium text-gray-800">{f.name}</span>{' '}
+                      <span className="text-gray-600">{[f.email, f.phone].filter(Boolean).join(' · ')}</span>
+                    </li>
+                  ))}
                 </ul>
               )}
               <button onClick={savePaste} disabled={pasteBusy || !found.fill.length} className="btn-primary mt-3">
