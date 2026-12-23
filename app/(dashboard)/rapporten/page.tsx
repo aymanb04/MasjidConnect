@@ -7,12 +7,13 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, readAll } from '@/lib/rapport'
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
+import { seenFor, type SeenRow } from '@/lib/rapport-seen'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer, ListChecks, Eye } from 'lucide-react'
 
 type Student = { id: string; first_name: string; last_name: string }
-type CardRow = { id: string; student_id: string; status: 'draft' | 'published'; mode?: RapportMode; kind?: RapportKind }
+type CardRow = { id: string; student_id: string; status: 'draft' | 'published'; mode?: RapportMode; kind?: RapportKind; published_at?: string | null }
 // Mark-mode lines of the drafts, for "x/y afgerond" and the publish check.
 type MarkLine = { rapport_card_id: string; class_id: string; mark: string | null; comment: string | null; done_at: string | null }
 
@@ -29,6 +30,7 @@ export default function RapportenPage() {
   const [students, setStudents]   = useState<Student[]>([])
   const [cards, setCards]         = useState<Record<string, CardRow>>({})   // student_id → card
   const [myCards, setMyCards]     = useState<CardRow[]>([])                  // student's own
+  const [mySeen, setMySeen]       = useState<SeenRow[] | null>(null)         // their confirmations; null = unknown
   const [loading, setLoading]     = useState(true)
   const [busy, setBusy]           = useState<string | null>(null)           // student_id being generated
   const [bulkRunning, setBulk]    = useState(false)
@@ -75,10 +77,19 @@ export default function RapportenPage() {
     if (!isStaff) {
       // Student: their own cards (RLS returns only published)
       const { data: mine, error: mineErr } = await supabase.from('rapport_cards')
-        .select('id, student_id, status, kind').eq('student_id', profile!.id).eq('school_year_id', yr.id).eq('semester', semester)
+        .select('id, student_id, status, kind, published_at').eq('student_id', profile!.id).eq('school_year_id', yr.id).eq('semester', semester)
         .order('kind')
       if (mineErr) { console.error(mineErr); setLoadErr(mineErr); setLoading(false); return }
       setMyCards(mine ?? [])
+      // Whether they confirmed each one ("Ik heb het bekeken", migration 61).
+      // If this read fails the list still shows, just without that label.
+      setMySeen(null)
+      if (mine?.length) {
+        const { data: seen, error: seenErr } = await supabase.from('rapport_card_seen')
+          .select('rapport_card_id, student_id, card_published_at, seen_at').in('rapport_card_id', mine.map(c => c.id))
+        if (seenErr) console.error(seenErr)
+        else setMySeen(seen ?? [])
+      }
       setLoading(false)
       return
     }
@@ -382,6 +393,13 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
     </div>
   )
 
+  const pupilBadge = (c: CardRow) => {
+    if (!mySeen || !c.published_at) return null
+    const seen = seenFor({ id: c.id, published_at: c.published_at }, mySeen)
+    return seen
+      ? <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-lg whitespace-nowrap"><CheckCircle2 size={12} /> Bekeken op {new Date(seen.seen_at).toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' })}</span>
+      : <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-lg whitespace-nowrap"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden /> Nog te bekijken</span>
+  }
   const statusBadge = (status: 'draft' | 'published') => status === 'published'
     ? <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded-lg"><CheckCircle2 size={12} /> Gepubliceerd</span>
     : <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 bg-amber-100 px-2 py-0.5 rounded-lg"><PencilLine size={12} /> Concept</span>
@@ -423,7 +441,9 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                 {myCards.map(c => (
                   <Link key={c.id} href={`/rapporten/${c.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors">
                     <span className="font-medium text-gray-800">{c.kind === 'doelen' ? `Rapport dagelijks werk ${semester}` : `Rapport semester ${semester}`}</span>
-                    <span className="flex items-center gap-2">{statusBadge(c.status)}<ChevronRight size={16} className="text-gray-300" /></span>
+                    {/* "Gepubliceerd" meant nothing to a pupil (they only ever see
+                        published ones). Now: still to look at, or when they confirmed. */}
+                    <span className="flex items-center gap-2">{pupilBadge(c)}<ChevronRight size={16} className="text-gray-300" /></span>
                   </Link>
                 ))}
               </div>
