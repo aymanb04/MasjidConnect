@@ -94,6 +94,7 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
     }
     setLoading(true)
     setError('')
+    let unsure = false   // the last step was sent, so it can be in after all
     try {
       // The files first. The other way round, a lost connection left a hand-in
       // without files: "Ingediend" for the pupil, nothing for the teacher.
@@ -111,29 +112,40 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
         up.ok = true
       }
 
-      const { data: submission, error: subErr } = await supabase
-        .from('submissions')
-        .upsert({
-          ...(existingSubmission?.id ? { id: existingSubmission.id } : {}),
-          assignment_id: assignmentId,
-          student_id: userId,
-          text_content: text || null,
-          // Only 'submitted' once the files are linked too, a few lines down.
-          status: files.length && !sub ? 'draft' : 'submitted',
-          submitted_at: new Date().toISOString(),
-        }, { onConflict: 'assignment_id,student_id' })
-        .select()
-        .single()
-      if (subErr) throw subErr
+      // What the server has NOW: an earlier try, or another device, can have got further
+      // than this page knows. Finished work must never go back to 'draft'.
+      const paths = files.map(f => uploaded.current.get(f)!.path)
+      const { data: now, error: nowErr } = await supabase.from('submissions')
+        .select('id, status, text_content, submission_files(file_url)')
+        .eq('assignment_id', assignmentId).eq('student_id', userId).maybeSingle()
+      if (nowErr) throw nowErr
+      if (now && ['graded', 'returned'].includes(now.status)) {
+        setError('Je leerkracht heeft deze taak al beoordeeld. Er is niets gewijzigd.')
+        onSubmitted?.()
+        return
+      }
+      const linked = new Set(((now?.submission_files ?? []) as { file_url: string }[]).map(f => f.file_url))
+      const wasIn = isHandedIn(now)
+      // Everything of this try is in already: only the last answer got lost.
+      const complete = wasIn && paths.length > 0 && paths.every(p => linked.has(p)) && (now?.text_content ?? '') === text
 
-      if (files.length) {
-        const paths = files.map(f => uploaded.current.get(f)!.path)
-        // On a second try the rows can be there already: only the answer got lost.
-        const { data: there, error: thereErr } = await supabase.from('submission_files')
-          .select('file_url').eq('submission_id', submission.id).in('file_url', paths)
-        if (thereErr) throw thereErr
-        const known = new Set((there ?? []).map((r: any) => r.file_url))
-        const rows = files.filter((_, i) => !known.has(paths[i])).map(f => ({
+      if (!complete) {
+        const { data: submission, error: subErr } = await supabase
+          .from('submissions')
+          .upsert({
+            ...(now?.id ? { id: now.id } : {}),
+            assignment_id: assignmentId,
+            student_id: userId,
+            text_content: text || null,
+            // Only 'submitted' once the files are linked too, a few lines down.
+            status: files.length && !wasIn ? 'draft' : 'submitted',
+            submitted_at: new Date().toISOString(),
+          }, { onConflict: 'assignment_id,student_id' })
+          .select('id')
+          .single()
+        if (subErr) throw subErr
+
+        const rows = files.filter((_, i) => !linked.has(paths[i])).map(f => ({
           submission_id: submission.id,
           file_name: f.name, file_url: uploaded.current.get(f)!.path,
           file_size: f.size, file_type: f.type,
@@ -142,7 +154,8 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
           const { error: rowErr } = await supabase.from('submission_files').insert(rows)
           if (rowErr) throw rowErr
         }
-        if (!sub) {
+        if (files.length && !wasIn) {
+          unsure = true
           const { data: done, error: doneErr } = await supabase.from('submissions')
             .update({ status: 'submitted' }).eq('id', submission.id).select('id')
           if (doneErr || !done?.length) throw doneErr ?? new Error('submission not updated')
@@ -157,7 +170,9 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
       console.error(e)
       setError(sub
         ? 'Je wijziging is niet helemaal bewaard. Klik opnieuw op Opnieuw indienen.'
-        : 'Indienen mislukt: je taak is nog niet ingediend. Probeer het opnieuw.')
+        : unsure
+          ? 'We weten niet zeker of het gelukt is. Klik nog eens op Taak indienen; dubbel indienen kan niet.'
+          : 'Indienen mislukt: je taak is nog niet ingediend. Probeer het opnieuw.')
     } finally {
       setLoading(false)
     }

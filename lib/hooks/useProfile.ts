@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
+import { signOut } from '@/lib/sign-out'
 import type { Profile } from '@/lib/types'
 import { PROFILE_COLUMNS } from '@/lib/profile-contacts'
 
@@ -17,7 +18,7 @@ import { PROFILE_COLUMNS } from '@/lib/profile-contacts'
  * unusable either way, drop it so the cycle cannot start.
  */
 async function endSession(reason: string) {
-    await supabase.auth.signOut({ scope: 'local' })   // this device, not the person's other ones
+    await signOut('local')   // this device, not the person's other ones
     window.location.href = `/login?reden=${reason}`
 }
 
@@ -28,8 +29,8 @@ async function loadProfile(userId: string): Promise<Loaded> {
     // which is how a genuinely missing profile stays distinguishable from a
     // transient query failure. single() reports both as an error, and signing a
     // user out on a network blip would be worse than the bug being fixed.
-    // A few tries with a pause: giving up means logging in again.
-    for (const wait of [0, 500, 2000, 4000]) {
+    // init() below keeps calling this for as long as the server cannot be reached.
+    for (const wait of [0, 1000]) {   // supabase-js retries a few times itself too
         if (wait) await new Promise(r => setTimeout(r, wait))
         const { data, error } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
         if (error) { console.error(error); continue }
@@ -47,12 +48,25 @@ export function useProfile() {
     // is decided by getSession() below; an expired access token is NOT logged
     // out, getSession() mints a new one from the refresh token.
     const [loading, setLoading] = useState(true)
+    // The profile does not come (or slowly): say so and keep trying. Signing out for that threw
+    // people out of the app, and back and forth between /login and /dashboard.
+    const [offline, setOffline] = useState(false)
 
     useEffect(() => {
+        let live = true
+        const slow = setTimeout(() => { if (live) setOffline(true) }, 8000)
         async function init() {
             const { data: { session } } = await supabase.auth.getSession()
-            if (!session?.user) { setLoading(false); return }
-            const { profile: loaded, fatal } = await loadProfile(session.user.id)
+            if (!session?.user) { clearTimeout(slow); setLoading(false); return }
+            let { profile: loaded, fatal } = await loadProfile(session.user.id)
+            while (fatal === 'profiel-onbereikbaar') {
+                if (!live) return
+                await new Promise(r => setTimeout(r, 3000))
+                ;({ profile: loaded, fatal } = await loadProfile(session.user.id))
+            }
+            clearTimeout(slow)
+            if (!live) return
+            setOffline(false)
             if (fatal) { await endSession(fatal); return }
             if (loaded?.is_active === false) { await endSession('gearchiveerd'); return }
             setProfile(loaded)
@@ -79,8 +93,8 @@ export function useProfile() {
                 }, 0)
             }
         })
-        return () => subscription.unsubscribe()
+        return () => { live = false; clearTimeout(slow); subscription.unsubscribe() }
     }, [])
 
-    return { profile, loading }
+    return { profile, loading, offline }
 }

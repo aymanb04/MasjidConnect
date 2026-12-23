@@ -17,6 +17,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
+import { signOut } from '@/lib/sign-out'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { MeemMark } from '@/components/ui/MeemMark'
 import { policyProblem, signInProblem, clearMustChangePassword } from '@/lib/password'
@@ -72,6 +73,15 @@ export default function WachtwoordInstellenPage() {
       email: user?.email ?? '',
       password: current,
     })
+    if (checkErr?.code === 'invalid_credentials') {
+      // Maybe the change went through a moment ago and only the answer got lost.
+      const { error: newErr } = await supabase.auth.signInWithPassword({ email: user?.email ?? '', password: next })
+      if (!newErr) {
+        await clearMustChangePassword(supabase)
+        window.location.assign('/dashboard')
+        return
+      }
+    }
     if (checkErr) {
       setError(signInProblem(checkErr, 'Je huidige wachtwoord klopt niet. Dat is het wachtwoord waarmee je net inlogde.'))
       setSaving(false)
@@ -146,6 +156,11 @@ export default function WachtwoordInstellenPage() {
             {saving
               ? <><Loader2 size={15} className="animate-spin" /> Bezig…</>
               : <><KeyRound size={15} /> Wachtwoord opslaan</>}
+          </button>
+
+          <button type="button" onClick={async () => { await signOut(); window.location.href = '/login' }}
+            className="w-full text-center text-sm text-gray-500 underline hover:text-gray-700">
+            Uitloggen
           </button>
 
           <p className="text-center text-xs text-gray-500">

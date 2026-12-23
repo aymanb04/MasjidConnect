@@ -16,7 +16,7 @@ import type { Tenant } from '@/lib/types'
 import { Menu } from 'lucide-react'
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-    const { profile, loading } = useProfile()
+    const { profile, loading, offline } = useProfile()
     const router = useRouter()
     const [sidebarOpen, setSidebarOpen] = useState(false)
     const [tenant, setTenant] = useState<Tenant | null>(null)
@@ -50,7 +50,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex h-dvh items-center justify-center" style={{ backgroundColor: '#F8F7F4' }}>
                 <div className="flex flex-col items-center gap-3">
                     <div className="w-8 h-8 border-2 border-t-transparent rounded-full animate-spin" style={{ borderColor: '#1B6B4A', borderTopColor: 'transparent' }} />
-                    <p className="text-sm text-gray-500">Laden…</p>
+                    <p role="status" className="px-6 text-center text-sm text-gray-500">
+                        {offline ? 'De verbinding is traag of weg. We blijven het proberen.' : 'Laden…'}
+                    </p>
                 </div>
             </div>
         )

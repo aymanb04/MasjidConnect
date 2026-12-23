@@ -81,11 +81,11 @@ export default function ResetPasswordPage() {
 
         const { error } = await supabase.auth.updateUser({ password })
 
-        if (error) {
+        // 'same_password': it already is this password, for example because only the
+        // answer of the first try got lost. That is what was asked for.
+        if (error && error.code !== 'same_password') {
             console.error('[reset-password]', error.message)
-            setError(error.code === 'same_password'
-                ? 'Dit is al je wachtwoord. Kies een ander.'
-                : 'Het is niet gelukt. Probeer het opnieuw, of vraag een nieuwe link aan.')
+            setError('Het is niet gelukt. Probeer het opnieuw, of vraag een nieuwe link aan.')
             setLoading(false)
             return
         }
