@@ -204,6 +204,13 @@ after63=$(echo "SELECT count(*) FROM rapport_cards" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/63_eindrapport.sql ) | q >/dev/null || { echo "FAIL  re-applying 63"; exit 1; }
 if [ "$before63" = "$after63" ]; then echo "PASS  63_rollback removes the eindrapport and keeps all $after63 other rapports"; ok63=1
 else echo "FAIL  63_rollback: other rapports $before63 -> $after63"; ok63=0; fi
+echo "── Koran-beurten (64)"
+koran=$(q < scripts/rls-bench/57_koran_turns.sql) || { echo "FAIL  57_koran_turns.sql"; exit 1; }
+echo "$koran"
+q < supabase/64_rollback.sql >/dev/null || { echo "FAIL  64_rollback.sql"; exit 1; }
+gone64=$(echo "SELECT to_regclass('public.koran_turns') IS NULL AND to_regprocedure('public.koran_turn_allowed(uuid,uuid)') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'classes' AND column_name = 'koran_turns')" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/64_koran_turns.sql ) | q >/dev/null || { echo "FAIL  re-applying 64"; exit 1; }
+[ "$gone64" = "t" ] && echo "PASS  64_rollback removes everything it added" || echo "FAIL  64_rollback leaves something behind"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -266,6 +273,9 @@ echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks p
 echo "$tidy" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure tidy checks (above)"; fail=1; }
 echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy checks printed nothing"; fail=1; }
 [ "$back59" = "t" ]        || { echo "FAIL  migration 60 rollback check (above)"; fail=1; }
+echo "$koran" | grep -q "^FAIL" && { echo "FAIL  Koran-beurten checks (above)"; fail=1; }
+echo "$koran" | grep -q "^PASS" || { echo "FAIL  Koran-beurten checks printed nothing"; fail=1; }
+[ "$gone64" = "t" ]        || { echo "FAIL  64_rollback (above)"; fail=1; }
 echo "$eind" | grep -q "^FAIL" && { echo "FAIL  eindrapport checks (above)"; fail=1; }
 echo "$eind" | grep -q "^PASS" || { echo "FAIL  eindrapport checks printed nothing"; fail=1; }
 [ "$ok63" = "1" ]          || { echo "FAIL  63_rollback (above)"; fail=1; }

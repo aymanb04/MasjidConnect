@@ -116,6 +116,8 @@ BEGIN
   INSERT INTO student_notes (tenant_id, student_id, author_id, body, visible_to_student) VALUES (t, stu, tch, 'Goed bezig', true) RETURNING id INTO tmp; PERFORM bench.reg('student_notes', tmp, s);
   INSERT INTO student_notes (tenant_id, student_id, author_id, body, visible_to_student) VALUES (t, stu, lb, 'Intern', false) RETURNING id INTO tmp; PERFORM bench.reg('student_notes', tmp, s);
   INSERT INTO student_documents (tenant_id, student_id, file_name, file_url, uploaded_by, doc_type) VALUES (t, stu, 'contract.pdf', 'x/c.pdf', adm, 'contract') RETURNING id INTO tmp; PERFORM bench.reg('student_documents', tmp, s);
+  INSERT INTO koran_turns (tenant_id, class_id, student_id, heard_on, surah, ayah_from, ayah_to, kind, result)
+    VALUES (t, c, stu, '2026-10-03', 67, 1, 5, 'nieuw', 'vlot') RETURNING id INTO tmp; PERFORM bench.reg('koran_turns', tmp, s);
   INSERT INTO student_goals (tenant_id, class_id, student_id) VALUES (t, c, stu) RETURNING id INTO tmp; PERFORM bench.reg('student_goals', tmp, s);
 
   INSERT INTO fee_config (tenant_id, school_year_id) VALUES (t, y) RETURNING id INTO tmp; PERFORM bench.reg('fee_config', tmp, s);

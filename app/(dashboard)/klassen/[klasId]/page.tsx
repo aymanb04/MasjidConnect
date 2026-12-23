@@ -183,6 +183,11 @@ export default function KlasDetailPage() {
                 <ListChecks size={13}/> Lesdoelen
               </Link>
             )}
+            {isTeacher && klas.koran_turns && (
+              <Link href={`/klassen/${klasId}/koran`} className="btn-secondary text-xs py-1.5 px-3">
+                <BookOpen size={13}/> Koran-beurten
+              </Link>
+            )}
             {profile?.role === 'student' && (
               <Link href={`/klassen/${klasId}/scores`} className="btn-secondary text-xs py-1.5 px-3">
                 <BarChart2 size={13}/> Mijn punten

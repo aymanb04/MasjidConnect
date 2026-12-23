@@ -15,6 +15,7 @@ import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { ArrowLeft, GraduationCap, FileText, ClipboardList, Target } from 'lucide-react'
 import { computeResult, type GradeCategory, type GradePart } from '@/lib/grading'
+import { MyKoranTurns } from '@/components/features/koran/MyKoranTurns'
 
 type Item = {
   key: string
@@ -204,6 +205,8 @@ export default function StudentScores() {
           </div>
         </div>
       </div>
+
+      <MyKoranTurns classId={klas.id} studentId={profile!.id} />
 
       {items.length === 0 && !hasExams ? (
         <div className="card p-8 text-center text-gray-400 text-sm">Nog geen punten voor deze klas.</div>

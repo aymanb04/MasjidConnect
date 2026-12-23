@@ -20,7 +20,7 @@ import { CLASS_COLORS } from '@/lib/class-colors'
 interface Props {
   klas: {
     id: string; name: string; description: string | null; color: string
-    group_id: string | null; school_year_id: string
+    group_id: string | null; school_year_id: string; koran_turns: boolean
   }
   tenantId: string
   onClose: () => void
@@ -33,6 +33,7 @@ export function EditClassModal({ klas, tenantId, onClose, onSaved }: Props) {
   const [name, setName]               = useState(klas.name)
   const [description, setDescription] = useState(klas.description ?? '')
   const [color, setColor]             = useState(klas.color)
+  const [koranTurns, setKoranTurns]   = useState(klas.koran_turns)
   const [groupId, setGroupId]         = useState(klas.group_id ?? '')
   const [newGroup, setNewGroup]       = useState('')
   const [groups, setGroups]           = useState<{ id: string; name: string }[]>([])
@@ -96,7 +97,7 @@ export function EditClassModal({ klas, tenantId, onClose, onSaved }: Props) {
 
       // .select(): an update that RLS filters out gives no error, only no row.
       const { data: saved, error: cErr } = await supabase.from('classes')
-        .update({ name: name.trim(), description: description.trim() || null, color, group_id: gid })
+        .update({ name: name.trim(), description: description.trim() || null, color, group_id: gid, koran_turns: koranTurns })
         .eq('id', klas.id).select('id').maybeSingle()
       if (cErr || !saved) {
         console.error('[EditClassModal] update:', cErr ?? 'no row updated')
@@ -175,6 +176,16 @@ export function EditClassModal({ klas, tenantId, onClose, onSaved }: Props) {
                   ))}
                 </div>
               </div>
+              <label className="flex items-start gap-2.5 text-sm text-gray-700">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 flex-shrink-0 accent-primary-600"
+                       checked={koranTurns} onChange={e => setKoranTurns(e.target.checked)} />
+                <span>
+                  Koran-beurten bijhouden
+                  <span className="block text-xs text-gray-500">
+                    De leerkracht noteert wat elke leerling opzegde. De leerling ziet de eigen beurten.
+                  </span>
+                </span>
+              </label>
             </div>
 
             <p className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-xs leading-relaxed text-gray-600">

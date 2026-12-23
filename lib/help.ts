@@ -334,6 +334,23 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     keywords: 'doel voortgang hifz memoriseren soera begonnen',
   },
+  {
+    id: 'koran-beurten', category: 'Punten', for: ['teacher', 'admin'],
+    title: 'Koran-beurten bijhouden',
+    intro: 'Noteer per leerling wat hij opzegde en hoe het ging. Wie het langst niet aan de beurt was, staat bovenaan.',
+    steps: [
+      'Bestuur, één keer: Beheer → Klassen → de klas bewerken → vink "Koran-beurten bijhouden" aan.',
+      'Leerkracht: Klassen → de klas → Koran-beurten.',
+      'Klik op de leerling. Het volgende stuk staat al ingevuld; pas soera en verzen aan als dat nodig is.',
+      'Kies Vlot, Nog oefenen of Opnieuw en klik op "Beurt opslaan".',
+    ],
+    letOp: [
+      'De leerling ziet de eigen beurten bij Mijn punten, en zijn ouders dus ook.',
+      'Een beurt telt niet mee in het cijfer.',
+      'Fout ingevuld? Open de leerling, verwijder de beurt en vul ze opnieuw in.',
+    ],
+    keywords: 'koran quran hifz soera verzen opzeggen beurt memoriseren tajweed',
+  },
 
   // ── Rapport ─────────────────────────────────────────────────────────────
   {
