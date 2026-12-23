@@ -29,6 +29,9 @@ echo "── with the wall (and the 47 audit triggers)";    echo "SELECT bench.c
 # oudercontact_skips). Left out: the booking policies 57 rewrites on purpose
 # (rls-bench 50_oudercontact.sql tests those instead).
 snap="SELECT md5(string_agg(tablename||policyname||permissive||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,''), '|' ORDER BY tablename, policyname)) FROM pg_policies WHERE schemaname='public' AND tablename IN (SELECT tablename FROM bench_meta.pre48_policies) AND NOT (tablename = 'oudercontact_bookings' AND policyname IN ('teacher_read_slot_bookings','student_manage_own_booking','teacher_manage_slot_bookings'))"
+# 66 adds read policies to two of those tables: newest first, so it goes before
+# 48. The loop below applies it again.
+q < supabase/66_rollback.sql >/dev/null || { echo "FAIL  66_rollback.sql"; exit 1; }
 q < supabase/48_rollback.sql >/dev/null || { echo "FAIL  48_rollback.sql"; exit 1; }
 # The pre-48 policies of the tables that still exist (55 and 56 drop tables).
 pre48=$(echo "SELECT md5(string_agg(sig, '|' ORDER BY tablename, policyname)) FROM bench_meta.pre48_policies WHERE to_regclass('public.' || quote_ident(tablename)) IS NOT NULL AND NOT (tablename = 'oudercontact_bookings' AND policyname IN ('teacher_read_slot_bookings','student_manage_own_booking','teacher_manage_slot_bookings'))" | q)
@@ -181,6 +184,13 @@ q < supabase/61_rollback.sql >/dev/null || { echo "FAIL  61_rollback.sql"; exit 
 gone61=$(echo "SELECT to_regclass('public.rapport_card_seen') IS NULL AND to_regprocedure('public.rapport_card_seen_allowed(uuid,timestamptz,uuid)') IS NULL" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/61_rapport_seen.sql ) | q >/dev/null || { echo "FAIL  re-applying 61"; exit 1; }
 [ "$gone61" = "t" ] && echo "PASS  61_rollback removes the table and its function" || echo "FAIL  61_rollback leaves something behind"
+echo "── attendance of a colleague (66)"
+coll=$(q < scripts/rls-bench/59_attendance_colleague.sql) || { echo "FAIL  59_attendance_colleague.sql"; exit 1; }
+echo "$coll"
+q < supabase/66_rollback.sql >/dev/null || { echo "FAIL  66_rollback.sql"; exit 1; }
+gone66=$(echo "SELECT to_regprocedure('public.my_class_attendance_session_ids()') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname LIKE 'teacher_read_class_attendance%')" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/66_attendance_read_colleague.sql ) | q >/dev/null || { echo "FAIL  re-applying 66"; exit 1; }
+[ "$gone66" = "t" ] && echo "PASS  66_rollback removes both policies and the lookup" || echo "FAIL  66_rollback leaves something behind"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -243,6 +253,9 @@ echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks p
 echo "$tidy" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure tidy checks (above)"; fail=1; }
 echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy checks printed nothing"; fail=1; }
 [ "$back59" = "t" ]        || { echo "FAIL  migration 60 rollback check (above)"; fail=1; }
+echo "$coll" | grep -q "^FAIL" && { echo "FAIL  attendance of a colleague checks (above)"; fail=1; }
+echo "$coll" | grep -q "^PASS" || { echo "FAIL  attendance of a colleague checks printed nothing"; fail=1; }
+[ "$gone66" = "t" ]        || { echo "FAIL  66_rollback (above)"; fail=1; }
 echo "$seen61" | grep -q "^FAIL" && { echo "FAIL  rapport bekeken checks (above)"; fail=1; }
 echo "$seen61" | grep -q "^PASS" || { echo "FAIL  rapport bekeken checks printed nothing"; fail=1; }
 [ "$gone61" = "t" ]        || { echo "FAIL  migration 61 rollback check (above)"; fail=1; }
