@@ -29,6 +29,8 @@ export default function CreateAssignmentButton({ onCreated }: { onCreated?: () =
     in_app: false, allow_text: true, allow_file: true, is_published: true,
   })
 
+  const [studentsOf, setStudentsOf] = useState('')   // the class `students` belongs to
+
   useEffect(() => {
     if (!open || !profile) return
     async function load() {
@@ -47,29 +49,38 @@ export default function CreateAssignmentButton({ onCreated }: { onCreated?: () =
 
   // Load the class list when per-pupil mode is on and a class is chosen.
   useEffect(() => {
-    if (!perStudent || !form.class_id) { setStudents([]); return }
+    // Empty at once: these pupils belong to the class chosen before.
+    setStudents([]); setPicked({}); setStudentsOf('')
+    if (!perStudent || !form.class_id) return
+    let live = true
+    const classId = form.class_id
     async function loadStudents() {
       const { data, error } = await supabase
         .from('class_students')
         .select('profiles!class_students_student_id_fkey(id, first_name, last_name)')
-        .eq('class_id', form.class_id)
+        .eq('class_id', classId)
+      if (!live) return   // another class was chosen meanwhile
       if (error) { console.error(error); setError('De leerlingen van deze klas konden niet geladen worden. Kies de klas opnieuw.'); return }
       const list = (data ?? []).map((d: any) => d.profiles).filter(Boolean)
         .sort((a: any, b: any) => a.last_name.localeCompare(b.last_name))
       setStudents(list)
       setPicked(Object.fromEntries(list.map((s: any) => [s.id, { on: true, task: '' }])))
+      setStudentsOf(classId); setError('')
     }
     loadStudents()
+    return () => { live = false }
   }, [perStudent, form.class_id])
 
   async function handleCreate() {
-    if (!form.class_id || !form.title.trim()) return
+    if (!form.class_id || !form.title.trim() || (perStudent && studentsOf !== form.class_id)) return
     setLoading(true)
     try {
       const { data: created, error } = await supabase.from('assignments').insert({
         class_id: form.class_id, created_by: profile!.id,
         title: form.title.trim(), description: form.description || null,
-        due_date: form.due_date || null,
+        // The field holds local time without a zone; sent as is, the database reads
+        // it as UTC and the deadline ends up one or two hours late.
+        due_date: form.due_date ? new Date(form.due_date).toISOString() : null,
         max_score: form.max_score ? parseInt(form.max_score) : null,
         allow_text_submission: form.in_app && form.allow_text,
         allow_file_submission: form.in_app && form.allow_file,
@@ -177,7 +188,7 @@ export default function CreateAssignmentButton({ onCreated }: { onCreated?: () =
                     </p>
                     <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-border p-2">
                       {students.length === 0 ? (
-                        <p className="px-1 py-2 text-sm text-gray-400">Geen leerlingen in deze klas.</p>
+                        <p className="px-1 py-2 text-sm text-gray-400">{studentsOf === form.class_id ? 'Geen leerlingen in deze klas.' : error ? 'Niet geladen.' : 'Laden…'}</p>
                       ) : students.map(st => (
                         <div key={st.id} className="flex items-center gap-2">
                           <input type="checkbox" className="h-4 w-4 flex-shrink-0 accent-primary-600"
@@ -246,7 +257,7 @@ export default function CreateAssignmentButton({ onCreated }: { onCreated?: () =
             )}
             <div className="flex flex-shrink-0 gap-3 border-t border-border p-6">
               <button onClick={() => setOpen(false)} className="btn-secondary flex-1 justify-center">Annuleren</button>
-              <button onClick={handleCreate} disabled={loading || !form.class_id || !form.title.trim() || (form.in_app && !form.allow_file && !form.allow_text)} className="btn-primary flex-1 justify-center">
+              <button onClick={handleCreate} disabled={loading || !form.class_id || !form.title.trim() || (perStudent && studentsOf !== form.class_id) || (form.in_app && !form.allow_file && !form.allow_text)} className="btn-primary flex-1 justify-center">
                 {loading ? <><Loader2 size={15} className="animate-spin"/> Aanmaken…</> : 'Aanmaken'}
               </button>
             </div>

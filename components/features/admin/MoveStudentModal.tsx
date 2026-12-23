@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ask } from '@/lib/ask'
 import { supabase } from '@/lib/supabase/singleton'
 import { X, Loader2, Plus, Trash2, ArrowLeftRight, CheckCircle2 } from 'lucide-react'
 import { useScrollLock } from '@/lib/hooks/useScrollLock'
@@ -32,6 +33,9 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
   const [error,    setError]    = useState('')
   const [loadFailed, setLoadFailed] = useState(false)   // the save diffs against what loaded
   const [addSelect, setAddSelect] = useState('')
+  // Something is saved, but not everything: Beheer must reload when this closes.
+  const [partly, setPartly] = useState(false)
+  const close = () => { if (partly) onSaved(); onClose() }
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- load once when the modal opens
   useEffect(() => { loadData() }, [])
@@ -115,31 +119,23 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
   }
 
   async function handleSave() {
-    if (toAdd.length === 0 && toRemove.size === 0) { onClose(); return }
-    setSaving(true)
+    // A class still standing in the list counts too: "Toevoegen" is easy to miss,
+    // and the pupil then left the old class without getting the new one.
+    const adding = addSelect && !toAdd.includes(addSelect) ? [...toAdd, addSelect] : toAdd
+    if (adding.length === 0 && toRemove.size === 0) { onClose(); return }
+    if (toRemove.size > 0 && toRemove.size >= currentClasses.length && adding.length === 0
+        && !await ask(`${student.first_name} zit daarna in geen enkele klas meer. Toch doorgaan?`)) return
+    setSaving(true); setError('')
 
     // These calls never throw — supabase-js returns { data, error } — so the
     // try/catch that used to wrap them was dead code and this modal showed
     // "Opgeslagen!" even when RLS refused every write. Check each result.
     try {
-      // Remove enrollments
-      for (const classId of Array.from(toRemove)) {
-        const { error } = await supabase.from('class_students')
-          .delete()
-          .eq('class_id', classId)
-          .eq('student_id', student.id)
-        if (error) {
-          console.error(error)
-          setError('Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
-          return
-        }
-      }
-
-      // Add new enrollments
-      if (toAdd.length > 0) {
+      // Add first: if something fails halfway, the pupil is in one class too many, never in none
+      if (adding.length > 0) {
         const { error } = await supabase.from('class_students')
           .upsert(
-            toAdd.map(classId => ({ class_id: classId, student_id: student.id })),
+            adding.map(classId => ({ class_id: classId, student_id: student.id })),
             { onConflict: 'class_id,student_id', ignoreDuplicates: true }
           )
         if (error) {
@@ -147,9 +143,26 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
           setError('Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
           return
         }
+        setPartly(true)
       }
 
-      setError('')
+      // Remove enrollments
+      let removedAny = false
+      for (const classId of Array.from(toRemove)) {
+        const { error } = await supabase.from('class_students')
+          .delete()
+          .eq('class_id', classId)
+          .eq('student_id', student.id)
+        if (error) {
+          console.error(error)
+          setError(adding.length || removedAny
+            ? 'Nog niet alles is opgeslagen: de leerling zit nog in een oude klas. Klik opnieuw op Opslaan.'
+            : 'Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
+          return
+        }
+        removedAny = true; setPartly(true)
+      }
+
       setDone(true)
       setTimeout(() => { onSaved(); onClose() }, 1200)
     } finally {
@@ -159,7 +172,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
 
   const pendingAdd = availableClasses.filter(c => toAdd.includes(c.id))
   const allAvailableForDropdown = availableClasses.filter(c => !toAdd.includes(c.id))
-  const hasChanges = toAdd.length > 0 || toRemove.size > 0
+  const hasChanges = toAdd.length > 0 || toRemove.size > 0 || !!addSelect
 
   return (
     <div className="modal-overlay z-50 bg-black/40 backdrop-blur-sm">
@@ -173,7 +186,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
               Verplaatsen — {student.first_name} {student.last_name}
             </span>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors p-0.5">
+          <button onClick={close} className="text-gray-400 hover:text-gray-600 transition-colors p-0.5">
             <X size={16} />
           </button>
         </div>
@@ -311,6 +324,12 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
           </div>
         )}
 
+        {toRemove.size > 0 && !done && (
+          <p className="mx-6 mb-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
+            Punten uit een klas die je verwijdert, tellen niet mee op een rapport dat je daarna maakt. Ze blijven wel bewaard.
+          </p>
+        )}
+
         {error && !done && (
           <div className="mx-6 mb-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
             {error}
@@ -320,7 +339,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
         {/* Footer */}
         {!done && !loading && (
           <div className="flex gap-3 px-6 py-4 border-t border-border bg-gray-50/50">
-            <button onClick={onClose} className="btn-secondary flex-1" disabled={saving}>
+            <button onClick={close} className="btn-secondary flex-1" disabled={saving}>
               Annuleren
             </button>
             <button

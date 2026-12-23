@@ -184,7 +184,8 @@ async function load(teacherId: string, today: string): Promise<Loaded> {
   const [times, closures, sessions] = await Promise.all([
     supabase.from('class_sessions').select('class_id, day_of_week, start_time, end_time, location').in('class_id', ids),
     supabase.from('calendar_events').select('title, starts_on, ends_on, audience, group_id').eq('is_closure', true).gte('ends_on', today),
-    supabase.from('attendance_sessions').select('class_id, teacher_id').in('class_id', ids).eq('session_date', today),
+    supabase.from('attendance_sessions').select('class_id, teacher_id, attendance_records!inner(id)')   // a list without marks is not taken
+      .in('class_id', ids).eq('session_date', today).limit(1, { referencedTable: 'attendance_records' }),
   ])
   const failed = times.error ?? closures.error ?? sessions.error
   if (failed) throw failed

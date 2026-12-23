@@ -7,6 +7,8 @@ import { nl } from 'date-fns/locale'
 import { AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react'
 import { lastWeekStart, type WeekResult } from '@/lib/weekly-overview'
 import { loadWeek } from '@/lib/weekly-overview-load'
+import { STAYING_AWAY_DAYS } from '@/lib/staying-away'
+import { loadStayingAway } from '@/lib/staying-away-load'
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -15,12 +17,17 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 export function WeekSummaryCard({ tenantId }: { tenantId: string }) {
   const [week, setWeek] = useState<WeekResult | null>(null)
   const [start] = useState(() => lastWeekStart())
+  const [away, setAway] = useState<number | 'error'>(0)
 
   useEffect(() => {
     let stale = false
     loadWeek(tenantId, start)
       .then(w => { if (!stale) setWeek(w) })
       .catch(e => console.error(e))   // hide the card: half the data raises false alarms
+    // Only those without a reason every time; the page lists the others apart.
+    loadStayingAway(tenantId)
+      .then(list => { if (!stale) setAway((list ?? []).filter(p => p.excusedDays < p.days).length) })
+      .catch(e => { console.error(e); if (!stale) setAway('error') })
     return () => { stale = true }
   }, [tenantId, start])
 
@@ -34,7 +41,7 @@ export function WeekSummaryCard({ tenantId }: { tenantId: string }) {
     t.notes > 0 && count(t.notes, 'nota', "nota's"),
   ].filter((x): x is string => !!x)
   const holiday = week.noLessons && week.classes.every(c => c.closed)
-  const attention = items.length > 0 || (week.noLessons && !holiday)
+  const attention = items.length > 0 || (week.noLessons && !holiday) || (away !== 'error' && away > 0)
 
   return (
     <Link href="/weekoverzicht"
@@ -61,6 +68,13 @@ export function WeekSummaryCard({ tenantId }: { tenantId: string }) {
           {items.map(x => <span key={x} className="text-sm px-2.5 py-1 rounded-full bg-white border border-amber-200 text-amber-800">{x}</span>)}
         </div>
       ) : !week.noLessons && <p className="text-sm text-gray-600 mt-2">Alles in orde: overal huiswerk en aanwezigheid.</p>}
+      {away === 'error' ? (
+        <p className="text-sm text-gray-600 mt-2">Wie wegblijft, kon niet geladen worden.</p>
+      ) : away > 0 && (
+        <p className="text-sm text-gray-700 mt-2">
+          <b className="font-semibold">{count(away, 'leerling blijft', 'leerlingen blijven')} weg</b>: al {STAYING_AWAY_DAYS} of meer lesdagen na elkaar.
+        </p>
+      )}
     </Link>
   )
 }

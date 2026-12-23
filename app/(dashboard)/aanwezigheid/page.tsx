@@ -271,9 +271,10 @@ function ClassListView({
     const ids = classes.map(c => c.id)
     supabase
       .from('attendance_sessions')
-      .select('class_id, teacher_id')
+      .select('class_id, teacher_id, attendance_records!inner(id)')   // a list without marks is not taken
       .in('class_id', ids)
       .eq('session_date', today)
+      .limit(1, { referencedTable: 'attendance_records' })
       .then(({ data, error }) => {
         if (error) console.error(error)
         setTakenIds(new Set(profile.role === 'teacher' ? (data ?? []).filter((r: any) => r.teacher_id !== profile.id).map((r: any) => r.class_id) : []))
@@ -421,6 +422,7 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
   const [enrolment, setEnrolment] = useState<Record<string, string[]>>({})  // student → class ids (of the active ones)
   const [statuses,  setStatuses]  = useState<Record<string, AttendanceStatus>>({})
   const [sessionOf, setSessionOf] = useState<Record<string, string>>({})    // class → existing session on `date`
+  const [recordOf,  setRecordOf]  = useState<Record<string, Record<string, AttendanceStatus>>>({})  // class → pupil → what is saved
   const [takenBy,   setTakenBy]   = useState<Record<string, string>>({})    // class → who took it, when that is somebody else
   const [differs,   setDiffers]   = useState<Set<string>>(new Set())        // pupils marked differently per subject before
   const [loading,   setLoading]   = useState(true)
@@ -434,6 +436,8 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
   const baseline = useRef<Record<string, AttendanceStatus>>({})  // the statuses before any tap
   const base     = useRef<Record<string, string>>({})            // class → what was saved when this screen loaded
   const toggled  = useRef(false)
+  // Who was tapped since the list was loaded. On an existing list only they are written.
+  const [tapped, setTapped] = useState<Set<string>>(new Set())
   const loadRun  = useRef(0)
   // Going back by itself after saving; not any more once this screen is closed.
   const backTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -441,7 +445,9 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
 
   const active   = [cls, ...siblings.filter(s => alsoIds.includes(s.id))]
   const activeKey = active.map(c => c.id).join(',')
-  const existing = sessionOf[cls.id] ?? null
+  // A list without a single mark is a save that broke off halfway: not taken yet.
+  const filled   = (id: string) => Object.keys(recordOf[id] ?? {}).length > 0
+  const existing = filled(cls.id)
   // A colleague's list can be read, not changed (migration 66).
   const writable = active.filter(c => !takenBy[c.id])
   const readOnly = writable.length === 0
@@ -516,7 +522,8 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
     // Optional hint banner: on a failed read it is hidden, the register still loads.
     const { data: prevSess, error: prevSessErr } = await supabase
       .from('attendance_sessions')
-      .select('id, session_date')
+      .select('id, session_date, attendance_records!inner(id)')   // a list without marks is not taken
+      .limit(1, { referencedTable: 'attendance_records' })
       .eq('class_id', cls.id)
       .lt('session_date', date)
       .order('session_date', { ascending: false })
@@ -551,17 +558,23 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
     const diff = new Set<string>()
     for (const s of studs) {
       const saved = (canSave(s.id) ? own : theirs).map(c => recsByClass[c]?.[s.id]).filter(Boolean) as AttendanceStatus[]
-      init[s.id] = saved[0] ?? 'present'
+      // Present unless tapped, but only on a list that is new. On an existing list
+      // a pupil without a mark was not in the class then: say so, make nothing up.
+      const list = canSave(s.id) ? own : theirs
+      const fresh = list.some(c => enrol[s.id]?.includes(c) && !Object.keys(recsByClass[c] ?? {}).length)
+      if (saved[0]) init[s.id] = saved[0]
+      else if (fresh && canSave(s.id)) init[s.id] = 'present'
       if (new Set(saved).size > 1) diff.add(s.id)
     }
 
     baseline.current = init
-    base.current = Object.fromEntries(ids.map(c => [c, savedState(c in sessMap, recsByClass[c])]))
+    base.current = Object.fromEntries(ids.map(c => [c, savedState(Object.keys(recsByClass[c] ?? {}).length > 0, recsByClass[c])   /* a list without marks = nothing saved */]))
     setDraftNote(null)
     let start = init
+    let marked: string[] = []
     const draft = findDraft(profile.id, date, cls.id)
     if (draft) {
-      const changed = Object.entries(draft.marks).filter(([id, s]) => id in init && canSave(id) && init[id] !== s)
+      const changed = Object.entries(draft.marks).filter(([id, s]) => id in byId && canSave(id) && init[id] !== s)
       // What is saved counts. A draft only comes back on top of exactly the
       // attendance it was made on; if somebody saved in between, it is dropped.
       const replaced = ids.some(c => c in draft.base && draft.base[c] !== base.current[c])
@@ -570,17 +583,20 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
         if (changed.length) setDraftNote({ kind: 'replaced', at: draft.at })
       } else {
         start = { ...init, ...Object.fromEntries(changed) }
-        keepDraft(start, draft.at)   // again, for the classes that are ticked now
+        marked = changed.map(([id]) => id)
+        keepDraft(start, new Set(marked), draft.at)   // again, for the classes that are ticked now
         if (!justToggled) setDraftNote({ kind: 'restored', at: draft.at })
       }
     }
 
     setSessionOf(sessMap)
+    setRecordOf(recsByClass)
     setTakenBy(others)
     setStudents(studs)
     setEnrolment(enrol)
     setDiffers(diff)
     setStatuses(start)
+    setTapped(new Set(marked))
     setLoading(false)
   }
 
@@ -589,34 +605,47 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
     return findDraft(profile.id, day, cls.id)?.classIds.filter(id => siblings.some(s => s.id === id))
   }
 
-  function keepDraft(now: Record<string, AttendanceStatus>, at = Date.now()) {
-    const marks = Object.fromEntries(Object.entries(now).filter(([id, s]) => baseline.current[id] !== s))
+  function keepDraft(now: Record<string, AttendanceStatus>, who: Set<string>, at = Date.now()) {
+    const marks = Object.fromEntries(Object.entries(now).filter(([id, s]) => who.has(id) && baseline.current[id] !== s))
     saveDraft(profile.id, cls.id, { date, classIds: active.map(c => c.id), at, marks, base: base.current })
   }
 
   async function discardDraft() {
     if (!await ask('De niet-opgeslagen aanduidingen verwijderen?')) return
     dropDraft(profile.id, date, cls.id)
-    setStatuses(baseline.current)
+    setStatuses(baseline.current); setTapped(new Set())
     setDraftNote(null)
   }
 
   function setStatus(studentId: string, status: AttendanceStatus) {
     const next = { ...statuses, [studentId]: status }
-    setStatuses(next)
-    keepDraft(next)
+    const who = new Set(tapped).add(studentId)
+    setStatuses(next); setTapped(who)
+    keepDraft(next, who)
   }
 
   function changeDate(day: string) {
     const ids = draftSiblings(day)
     if (ids) setAlsoIds(ids)
-    setStatuses({}); baseline.current = {}   // also when a subject is ticked before the new day has loaded
+    setStatuses({}); setTapped(new Set()); baseline.current = {}   // also when a subject is ticked before the new day has loaded
     setDate(day)
   }
 
   function toggleAlso(id: string) {
     toggled.current = true
     setAlsoIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  }
+
+  // "Already taken" can also be my own list from a moment ago, when the connection
+  // dropped before the marks were in. That one may be filled.
+  async function ownEmptyList(classId: string): Promise<string | null> {
+    const { data: s, error } = await supabase.from('attendance_sessions')
+      .select('id, teacher_id').eq('class_id', classId).eq('session_date', date).maybeSingle()
+    if (error) throw new Error(error.message)
+    if (!s || s.teacher_id !== profile.id) return null
+    const { data: r, error: rErr } = await supabase.from('attendance_records').select('id').eq('session_id', s.id).limit(1)
+    if (rErr) throw new Error(rErr.message)
+    return r?.length ? null : s.id
   }
 
   async function handleSave() {
@@ -649,18 +678,28 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
             .select('id')
             .single()
           // One list per class per day, and somebody saved it after this page was loaded.
-          if (error?.code === '23505') { taken.push(c.name); continue }
-          if (error) throw new Error(error.message)
-          sessionId = sess.id
-          setSessionOf(prev => ({ ...prev, [c.id]: sess.id }))
+          if (error?.code === '23505') {
+            const mineEmpty = await ownEmptyList(c.id)
+            if (!mineEmpty) { taken.push(c.name); continue }
+            sessionId = mineEmpty
+          } else if (error) throw new Error(error.message)
+          else sessionId = sess.id
+          setSessionOf(prev => ({ ...prev, [c.id]: sessionId }))
         }
-        const { error: recErr } = await supabase
-          .from('attendance_records')
-          .upsert(mine.map(s => ({ session_id: sessionId, student_id: s.id, status: statuses[s.id] ?? 'present' })),
-                  { onConflict: 'session_id,student_id' })
-        if (recErr) throw new Error(recErr.message)
+        // An existing list: only what was tapped here, so a correction somebody else
+        // made meanwhile stays, and nobody gets a mark for a day before they joined.
+        const rows = (filled(c.id)
+          ? mine.filter(s => tapped.has(s.id))
+          : mine).map(s => ({ session_id: sessionId, student_id: s.id, status: statuses[s.id] ?? 'present' }))
+        if (rows.length) {
+          const { error: recErr } = await supabase
+            .from('attendance_records').upsert(rows, { onConflict: 'session_id,student_id' })
+          if (recErr) throw new Error(recErr.message)
+        }
         saved.push(c.name)
-        base.current[c.id] = savedState(true, Object.fromEntries(mine.map(s => [s.id, statuses[s.id] ?? 'present'])))
+        base.current[c.id] = savedState(true, {
+          ...(recordOf[c.id] ?? {}), ...Object.fromEntries(rows.map(r => [r.student_id, r.status])),
+        })
       } catch (err: any) {
         failed.push(`${c.name}: ${err.message}`)
       }
@@ -672,12 +711,12 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
             (failed.length ? `Niet opgeslagen:\n${failed.join('\n')}\n` : '') +
             `Niet opgeslagen voor ${taken.join(', ')}: de aanwezigheid van die dag is al opgenomen, door iemand anders of op een ander toestel. ` +
             'Er is niets overschreven. Open de klas opnieuw; zie je ze daar niet, vraag het dan aan het bestuur.')
-      if (failed.length) keepDraft(statuses)
+      if (failed.length) keepDraft(statuses, tapped)
       else dropDraft(profile.id, date, cls.id)
       return
     }
     if (failed.length) {
-      keepDraft(statuses)
+      keepDraft(statuses, tapped)
       // Pressing save again is safe: sessions found or made above are reused
       // and the records are upserted.
       toast((saved.length ? `Opgeslagen voor ${saved.join(', ')}.\n` : '') +
@@ -764,7 +803,7 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
                   <input type="checkbox" checked={on} onChange={() => toggleAlso(s.id)} disabled={saving}
                     className="accent-primary-600" />
                   {s.name}
-                  {on && sessionOf[s.id] && <span className="text-xs text-amber-600 font-normal">(al opgenomen)</span>}
+                  {on && filled(s.id) && <span className="text-xs text-amber-600 font-normal">(al opgenomen)</span>}
                 </label>
               )
             })}
@@ -840,7 +879,9 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
           {Object.keys(takenBy).length > 0 && (
             <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3.5 mb-4 text-sm text-blue-900 space-y-1">
               {active.filter(c => takenBy[c.id]).map(c => (
-                <p key={c.id}>De aanwezigheid van <strong>{c.name}</strong> is al opgenomen door {takenBy[c.id]}.</p>
+                <p key={c.id}>{filled(c.id)
+                  ? <>De aanwezigheid van <strong>{c.name}</strong> is al opgenomen door {takenBy[c.id]}.</>
+                  : <>{takenBy[c.id]} begon aan de aanwezigheid van <strong>{c.name}</strong>, maar er is niets opgeslagen. Vraag {takenBy[c.id]} of het bestuur om ze in te vullen.</>}</p>
               ))}
               <p>{readOnly ? 'Je kan ze hier bekijken.' : `Je slaat hier alleen ${writable.map(c => c.name).join(', ')} op.`} Aanpassen kan wie ze opnam, of het bestuur.</p>
             </div>
@@ -866,7 +907,7 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
           {/* Student list */}
           <div className="card divide-y divide-border overflow-hidden mb-4">
             {students.map(student => {
-              const current = statuses[student.id] ?? 'present'
+              const current = statuses[student.id]
               const theirs  = active.map(c => c.id).filter(id => enrolment[student.id]?.includes(id))
               const partial = multi && theirs.length < active.length
               const locked  = !writable.some(c => theirs.includes(c.id))   // only in a colleague's list
@@ -884,9 +925,10 @@ function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
                         </span>
                       )}
                     </span>
+                    {!current && <span className="text-xs text-gray-400">geen gegevens</span>}
                     {differs.has(student.id) && (
-                      <span className="text-xs text-amber-600" title="Eerder verschillend opgenomen per vak; opslaan zet overal dezelfde status">
-                        verschilde per vak
+                      <span className="text-xs text-amber-600">
+                        {tapped.has(student.id) ? 'wordt gelijk voor elk vak' : 'verschilt per vak'}
                       </span>
                     )}
                   </div>
@@ -961,7 +1003,8 @@ function HistoryView({
     setLoadErr(null)
     const { data, error } = await supabase
       .from('attendance_sessions')
-      .select('id, session_date, teacher_id, profiles!attendance_sessions_teacher_id_fkey(first_name, last_name)')
+      .select('id, session_date, teacher_id, profiles!attendance_sessions_teacher_id_fkey(first_name, last_name), attendance_records!inner(id)')
+      .limit(1, { referencedTable: 'attendance_records' })
       .eq('class_id', cls.id)
       .order('session_date', { ascending: false })
       .limit(30)
@@ -1113,7 +1156,8 @@ function StudentStatsView({ cls }: { cls: ClassItem }) {
     // All sessions of this class (the class itself is bound to one school year)
     const { data: sessions, error: sessErr } = await supabase
       .from('attendance_sessions')
-      .select('id, session_date')
+      .select('id, session_date, attendance_records!inner(id)')
+      .limit(1, { referencedTable: 'attendance_records' })
       .eq('class_id', cls.id)
       .order('session_date', { ascending: false })
     if (sessErr) return fail(sessErr)

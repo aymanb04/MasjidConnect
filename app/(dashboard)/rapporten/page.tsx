@@ -5,11 +5,14 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase/singleton'
-import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, readAll } from '@/lib/rapport'
+import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, outdatedScores, readAll } from '@/lib/rapport'
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
-import { seenFor, type SeenRow } from '@/lib/rapport-seen'
+import { seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
+import { computeYearLines, outdatedYearCards, yearWarnings } from '@/lib/rapport-year'
+import { ReadyCheck } from '@/components/features/rapport/ReadyCheck'
 import { useProfile } from '@/lib/hooks/useProfile'
+import { formatDate } from '@/lib/utils'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer, ListChecks, Eye } from 'lucide-react'
 
@@ -27,7 +30,7 @@ export default function RapportenPage() {
   const router = useRouter()
 
   const [semester, setSemester]   = useState<1 | 2>(1)
-  const [year, setYear]           = useState<{ id: string; name: string } | null>(null)
+  const [year, setYear]           = useState<{ id: string; name: string; start_date: string; end_date: string; semester2_start: string | null } | null>(null)
   const [students, setStudents]   = useState<Student[]>([])
   const [cards, setCards]         = useState<Record<string, CardRow>>({})   // student_id → card
   const [myCards, setMyCards]     = useState<CardRow[]>([])                  // student's own
@@ -41,6 +44,9 @@ export default function RapportenPage() {
   const [loadErr, setLoadErr]     = useState<unknown>(null)
   const [mode, setMode]           = useState<RapportMode>('score')          // the school's setting
   const [modeBusy, setModeBusy]   = useState(false)
+  const [startDraft, setStartDraft] = useState<string | null>(null)         // semester 2 date being typed; null = as saved
+  const [startBusy, setStartBusy] = useState(false)
+  const [startMsg, setStartMsg]   = useState('')
   const [markLines, setMarkLines] = useState<MarkLine[]>([])
   const [myClasses, setMyClasses] = useState<Set<string> | null>(null)      // teacher: own classes; null = all
   // Rapport dagelijks werk (migration 58)
@@ -63,7 +69,7 @@ export default function RapportenPage() {
     const tid = profile!.tenant_id
 
     const { data: yr, error: yrErr } = await supabase.from('school_years')
-      .select('id, name').eq('tenant_id', tid).eq('is_active', true).maybeSingle()
+      .select('id, name, start_date, end_date, semester2_start').eq('tenant_id', tid).eq('is_active', true).maybeSingle()
     if (yrErr) { console.error(yrErr); setLoadErr(yrErr); setLoading(false); return }
     setYear(yr ?? null)
 
@@ -203,6 +209,27 @@ export default function RapportenPage() {
     await loadData()
   }
 
+  // The day semester 2 starts (migration 62): each rapport then counts only the
+  // homework and tests of its own semester. Drafts keep their scores until
+  // "Scores bijwerken"; the message says so.
+  async function saveSemesterStart(date: string | null) {
+    if (!year) return
+    setErr(null); setStartMsg('')
+    if (date && (date <= year.start_date || date > year.end_date)) {
+      setErr(`Kies een dag binnen het schooljaar (${formatDate(year.start_date)} tot ${formatDate(year.end_date)}).`)
+      return
+    }
+    setStartBusy(true)
+    const { data, error } = await getSupabase().from('school_years')
+      .update({ semester2_start: date }).eq('id', year.id).select('semester2_start')
+    setStartBusy(false)
+    // RLS refuses with zero rows, not an error.
+    if (error || !data?.length) { if (error) console.error(error); setErr('De startdatum opslaan is mislukt. Probeer het opnieuw.'); return }
+    setYear({ ...year, semester2_start: date })
+    setStartDraft(null)
+    setStartMsg(date ? 'Opgeslagen.' : 'Startdatum gewist.')
+  }
+
   // "2/3 afgerond" for a mark-mode draft; a teacher counts only their own subjects.
   function progress(cardId: string): { done: number; total: number } | null {
     const mine = markLines.filter(l => l.rapport_card_id === cardId && (!myClasses || myClasses.has(l.class_id)))
@@ -218,11 +245,13 @@ export default function RapportenPage() {
 
     // Work the scores out before writing anything. (Dagelijks werk rapports
     // are made by migration 59's rapport_doelen_ensure, never here.)
-    const { level, lines: computed } = await computeRapportLines(studentId, year.id, semester)
+    const { level, lines: computed } = kind === 'eind'
+      ? await computeYearLines(studentId, year.id)
+      : await computeRapportLines(studentId, year.id, semester)
     const lines = computed.map(l => ({ ...l, comment: '' }))
 
     const { data: card, error } = await supabase.from('rapport_cards').insert({
-      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester, kind: 'cijfer',
+      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester, kind,
       status: 'draft', level_snapshot: level, generated_by: profile!.id,
     }).select('id').single()
     if (error) throw new Error(`rapport aanmaken mislukt: ${error.message}`)
@@ -241,9 +270,21 @@ export default function RapportenPage() {
     return card.id
   }
 
+  // Text for the dialog, '' when there is nothing to say. A failed check says so.
+  async function yearNotes(list: Student[]): Promise<string> {
+    let notes: string[]
+    try { notes = await yearWarnings(list.map(s => ({ id: s.id, name: `${s.first_name} ${s.last_name}` })), year!, mode) }
+    catch (e) { console.error(e); notes = ['Kon de rapporten van semester 1 en 2 niet nakijken.'] }
+    return notes.map(n => `\n\nLet op: ${n}`).join('')
+  }
+
   async function handleGenerate(studentId: string) {
     setBusy(studentId); setErr(null); setBulkReport(null)
     try {
+      if (kind === 'eind') {
+        const notes = await yearNotes(students.filter(s => s.id === studentId))
+        if (notes && !await ask(`Eindrapport aanmaken?${notes}`)) { setBusy(null); return }
+      }
       const cardId = await generateForStudent(studentId)
       router.push(`/rapporten/${cardId}`)
     } catch (e: any) {
@@ -255,7 +296,11 @@ export default function RapportenPage() {
   }
 
   async function handleBulk() {
-    if (!await ask(mode === 'mark'
+    const notes = kind === 'eind' ? await yearNotes(students.filter(s => !cards[s.id])) : ''
+    if (!await ask(kind === 'eind'
+      ? 'Eindrapporten aanmaken voor alle leerlingen? Dit kan zodra hun rapporten van semester 1 en 2 gepubliceerd zijn.' +
+        (mode === 'mark' ? ' Daarna kiest elke leerkracht per vak een beoordeling voor het jaar.' : ' Het eindresultaat is het gemiddelde van de twee semesters.') + notes
+      : mode === 'mark'
       ? 'Rapporten aanmaken voor alle leerlingen zonder rapport? Daarna kiest elke leerkracht per vak een beoordeling.'
       : 'Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
     // A pupil without classes this year is expected (skipped); anything else is
@@ -270,20 +315,32 @@ export default function RapportenPage() {
   async function handleRecalcAll() {
     if (!year) return
     if (!await ask(
-      `De scores van ${drafts.length} ${drafts.length === 1 ? 'concept' : 'concepten'} opnieuw berekenen uit de puntenlijst?
+      `De scores van ${drafts.length} ${drafts.length === 1 ? 'concept' : 'concepten'} opnieuw berekenen uit de ${kind === 'eind' ? 'rapporten van semester 1 en 2' : 'puntenlijst'}?
 
 ` +
       'Commentaar blijft staan. Een score die iemand met de hand heeft aangepast, wordt overschreven. ' +
       'Gepubliceerde rapporten veranderen niet.'
     )) return
     await runBulk('bijgewerkt', drafts, s => recalculateCard({
-      id: cards[s.id].id, student_id: s.id, school_year_id: year.id, semester, status: 'draft',
+      id: cards[s.id].id, student_id: s.id, school_year_id: year.id, semester, status: 'draft', kind,
     }))
   }
 
   async function handlePublishAll() {
     if (kind === 'doelen') return handlePublishAllDoelen()
-    if (drafts.some(s => cards[s.id].mode === 'mark')) return handlePublishAllMarks()
+    // An eindrapport is a copy of the two semesters; one that no longer matches stays concept.
+    let outdated = new Set<string>()
+    if (kind === 'eind') {
+      try { outdated = await outdatedYearCards(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id })), year!.id) }
+      catch (e) { console.error(e); setErr('Kon niet nakijken of de eindrapporten nog kloppen met semester 1 en 2. Probeer het opnieuw.'); return }
+      if (outdated.size === drafts.length) {
+        setErr('Deze eindrapporten kloppen niet meer met de rapporten van semester 1 en 2. Klik eerst op "Scores bijwerken".')
+        return
+      }
+    }
+    const old = outdated.size ? `\n\nLet op: ${outdated.size} ${outdated.size === 1 ? 'eindrapport klopt' : 'eindrapporten kloppen'} niet meer met semester 1 en 2 en ${outdated.size === 1 ? 'blijft' : 'blijven'} concept. Klik daarvoor op "Scores bijwerken".` : ''
+    const checkOld = (id: string) => { if (outdated.has(id)) throw new SkipError('klopt niet meer met semester 1 en 2') }
+    if (drafts.some(s => cards[s.id].mode === 'mark')) return handlePublishAllMarks(old, checkOld)
     // Say how many still have an empty score: publishing is when families see it.
     const { data: empty, error: emptyErr } = await getSupabase().from('rapport_lines')
       .select('rapport_card_id').in('rapport_card_id', drafts.map(s => cards[s.id].id)).is('result', null)
@@ -292,8 +349,20 @@ export default function RapportenPage() {
     // Scores worked out without a part of the puntenverdeling (usually the exam).
     let partialCards = 0, partialErr = false
     try {
-      partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, semester }))))
+      // (An eindrapport takes over the semester results; they were checked there.)
+      if (kind === 'cijfer') partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester }))))
     } catch (e) { console.error(e); partialErr = true }
+    // A score that came in after the rapporten were made is not on them yet.
+    let changed: string[] = [], changedErr = false
+    if (kind === 'cijfer') {
+      setBulk(true)
+      try {
+        const found = await outdatedScores(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester })),
+          done => setBulkProgress({ done, total: drafts.length }))
+        changed = drafts.filter(s => found.has(cards[s.id].id)).map(s => `${s.first_name} ${s.last_name}`)
+      } catch (e) { console.error(e); changedErr = true }
+      setBulk(false); setBulkProgress(null)
+    }
     if (!await ask(
       `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
       // Without this the warning below silently vanished on a failed check.
@@ -304,9 +373,12 @@ Let op: ${emptyCards} ${emptyCards === 1 ? 'rapport heeft' : 'rapporten hebben'}
       (partialCards ? `
 
 Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebben'} een vak met een onvolledige score: berekend zonder een onderdeel van de puntenverdeling (bv. het examen ontbreekt nog). Open het rapport om te zien welk.` : '') +
-      (partialErr ? `\n\nLet op: kon niet controleren of er onvolledige scores zijn.` : '')
+      (partialErr ? `\n\nLet op: kon niet controleren of er onvolledige scores zijn.` : '') +
+      (changed.length ? `\n\nLet op: bij ${changed.length} ${changed.length === 1 ? 'leerling' : 'leerlingen'} is een score anders dan in de Puntenlijst nu (${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ', …' : ''}). Niet met de hand aangepast? Annuleer en klik eerst op "Scores bijwerken".` : '') +
+      (changedErr ? `\n\nLet op: kon niet nakijken of de scores nog kloppen met de Puntenlijst.` : '') + old
     )) return
     await runBulk('gepubliceerd', drafts, async s => {
+      checkOld(s.id)
       const { data, error } = await getSupabase().from('rapport_cards').update({
         status: 'published', published_by: profile!.id, published_at: new Date().toISOString(),
       }).eq('id', cards[s.id].id).eq('status', 'draft').select('id')
@@ -318,7 +390,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
 
   // Mark mode: a rapport with a subject without a mark, or Voldoende/Onvoldoende
   // without a comment, is not published (the database refuses it too); the rest is.
-  async function handlePublishAllMarks() {
+  async function handlePublishAllMarks(old: string, checkOld: (id: string) => void) {
     const notReady = new Set(markLines.filter(l => lineProblem(l)).map(l => l.rapport_card_id))
     const notDone = new Set(markLines.filter(l => !l.done_at).map(l => l.rapport_card_id))
     const ready = drafts.filter(s => !notReady.has(cards[s.id].id))
@@ -331,9 +403,10 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
     if (!await ask(
       `${ready.length} ${ready.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
       (waiting ? `\n\n${waiting} ${waiting === 1 ? 'rapport is' : 'rapporten zijn'} nog niet klaar (vak zonder beoordeling of zonder verplicht commentaar) en ${waiting === 1 ? 'blijft' : 'blijven'} concept.` : '') +
-      (open ? `\n\nLet op: bij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '')
+      (open ? `\n\nLet op: bij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '') + old
     )) return
     await runBulk('gepubliceerd', drafts, async s => {
+      checkOld(s.id)
       if (notReady.has(cards[s.id].id)) throw new SkipError('nog niet klaar')
       const { data, error } = await getSupabase().from('rapport_cards').update({
         status: 'published', published_by: profile!.id, published_at: new Date().toISOString(),
@@ -424,7 +497,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
           {/* Semester toggle */}
           <div className="flex items-center gap-2 mb-4">
             {([1, 2] as const).map(s => (
-              <button key={s} onClick={() => setSemester(s)}
+              <button key={s} onClick={() => { setSemester(s); if (s === 1 && kind === 'eind') setKind('cijfer') }}
                 className={semester === s ? 'btn-primary text-sm' : 'btn-secondary text-sm'}>
                 Semester {s}
               </button>
@@ -441,7 +514,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
               <div className="card divide-y divide-border">
                 {myCards.map(c => (
                   <Link key={c.id} href={`/rapporten/${c.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors">
-                    <span className="font-medium text-gray-800">{c.kind === 'doelen' ? `Rapport dagelijks werk ${semester}` : `Rapport semester ${semester}`}</span>
+                    <span className="font-medium text-gray-800">{cardTitle({ kind: c.kind ?? 'cijfer', semester })}</span>
                     {/* "Gepubliceerd" meant nothing to a pupil (they only ever see
                         published ones). Now: still to look at, or when they confirmed. */}
                     <span className="flex items-center gap-2">{pupilBadge(c)}<ChevronRight size={16} className="text-gray-300" /></span>
@@ -452,9 +525,9 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
           ) : (
             /* ── Staff view: student list + generate/open ── */
             <>
-              {(hasGoals || kind === 'doelen') && (
+              {(hasGoals || kind === 'doelen' || semester === 2) && (
                 <div role="radiogroup" aria-label="Soort rapport" className="inline-flex rounded-lg border border-border overflow-hidden mb-4">
-                  {(['cijfer', 'doelen'] as const).map(k => (
+                  {(['cijfer', 'doelen', 'eind'] as const).filter(k => k === 'cijfer' || (k === 'eind' ? semester === 2 : hasGoals || kind === 'doelen')).map(k => (
                     <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={bulkRunning}
                       onClick={() => { setBulkReport(null); setErr(null); setKind(k) }}
                       className={`text-sm px-3 py-1.5 ${kind === k ? 'bg-primary-600 text-white font-medium' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
@@ -482,6 +555,17 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                 </div>
               )}
 
+              {kind === 'eind' && (
+                <div className="card px-4 py-3 mb-4 text-xs text-gray-500">
+                  <p className="text-sm font-medium text-gray-800 mb-1">Het hele jaar op één rapport</p>
+                  Per vak: semester 1, semester 2 en het eindresultaat.{' '}
+                  {mode === 'mark'
+                    ? 'De leerkracht kiest de beoordeling voor het jaar.'
+                    : 'Het eindresultaat is het gemiddelde van de twee semesters. Heeft een vak maar één semester, dan telt dat.'}{' '}
+                  Kan pas als de semesterrapporten van de leerling gepubliceerd zijn. Een leerling zonder rapport van semester 1 krijgt alleen semester 2.
+                </div>
+              )}
+
               {profile!.role === 'admin' && kind === 'cijfer' && (
                 <div className="card px-4 py-3 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
                   <span className="text-sm font-medium text-gray-800">Op het rapport</span>
@@ -503,6 +587,33 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                 </div>
               )}
 
+              {profile!.role === 'admin' && kind === 'cijfer' && (
+                <div className="card px-4 py-3 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <label htmlFor="sem2-start" className="text-sm font-medium text-gray-800">Semester 2 begint op</label>
+                  <div className="flex items-center gap-2">
+                    <input id="sem2-start" type="date" className="input text-sm py-1.5 w-auto"
+                      min={year.start_date} max={year.end_date} disabled={startBusy || bulkRunning}
+                      value={startDraft ?? year.semester2_start ?? ''} onChange={e => { setStartDraft(e.target.value); setStartMsg('') }} />
+                    {startDraft !== null && startDraft !== (year.semester2_start ?? '') && (
+                      <button type="button" className="btn-primary text-sm" disabled={startBusy}
+                        onClick={() => saveSemesterStart(startDraft || null)}>
+                        {startBusy ? <Loader2 size={14} className="animate-spin" /> : startDraft ? 'Opslaan' : 'Wissen'}
+                      </button>
+                    )}
+                  </div>
+                  {startMsg && <span role="status" className="text-sm text-green-700">{startMsg}</span>}
+                  <span className={`text-xs basis-full ${!year.semester2_start && semester === 2 ? 'text-amber-700' : 'text-gray-500'}`}>
+                    {year.semester2_start
+                      ? 'Elk rapport telt alleen huiswerk en toetsen van zijn eigen semester. Datum gewijzigd? Klik in elk semester op "Scores bijwerken" voor de concepten.'
+                      : 'Nog niet ingevuld: huiswerk en toetsen van het hele jaar tellen mee op beide rapporten.'}
+                  </span>
+                </div>
+              )}
+
+              {profile!.role === 'admin' && kind === 'cijfer' && (
+                <ReadyCheck key={semester} tenantId={profile!.tenant_id!} yearId={year.id} semester={semester} />
+              )}
+
               {isAdmin && (
                 <div className="flex flex-wrap items-center gap-2 mb-4">
                   {bulkProgress && (
@@ -510,14 +621,14 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                       <Loader2 size={14} className="animate-spin" /> Bezig… {bulkProgress.done} van {bulkProgress.total}
                     </span>
                   )}
-                  {!bulkRunning && kind === 'cijfer' && students.some(s => !cards[s.id]) && (
+                  {!bulkRunning && kind !== 'doelen' && students.some(s => !cards[s.id]) && (
                     <button onClick={handleBulk} className="btn-secondary text-sm flex items-center gap-1.5">
                       <Sparkles size={14} /> Genereer voor alle leerlingen zonder rapport
                     </button>
                   )}
-                  {!bulkRunning && drafts.length > 0 && kind === 'cijfer' && (
+                  {!bulkRunning && drafts.length > 0 && kind !== 'doelen' && (
                     <button onClick={handleRecalcAll} className="btn-secondary text-sm flex items-center gap-1.5"
-                      title="Haal de scores van alle concepten opnieuw uit de puntenlijst">
+                      title={kind === 'eind' ? 'Neem de resultaten van semester 1 en 2 opnieuw over' : 'Haal de scores van alle concepten opnieuw uit de puntenlijst'}>
                       <RefreshCw size={14} /> Scores bijwerken ({drafts.length})
                     </button>
                   )}
@@ -596,7 +707,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                               {statusBadge(card.status)}
                               <Link href={`/rapporten/${card.id}`} className="btn-secondary text-xs">Openen</Link>
                             </>
-                          ) : isAdmin && kind === 'cijfer' ? (
+                          ) : isAdmin && kind !== 'doelen' ? (
                             <button onClick={() => handleGenerate(s.id)} disabled={busy === s.id}
                               className="btn-primary text-xs flex items-center gap-1.5">
                               {busy === s.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} Genereren

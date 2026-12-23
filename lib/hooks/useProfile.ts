@@ -70,9 +70,14 @@ export function useProfile() {
                 // events are emitted, and .from() waits on that same lock.
                 setTimeout(async () => {
                     const { profile: loaded, fatal } = await loadProfile(session.user.id)
+                    // Bad reception right after waking up: keep what we have, signing
+                    // out here would throw away what someone is typing.
+                    if (fatal === 'profiel-onbereikbaar') return
                     if (fatal) { await endSession(fatal); return }
                     if (loaded?.is_active === false) { await endSession('gearchiveerd'); return }
-                    setProfile(loaded)
+                    // The same object when nothing changed: pages reload on a new
+                    // one, and that wiped unsaved text about once an hour.
+                    setProfile(prev => (JSON.stringify(prev) === JSON.stringify(loaded) ? prev : loaded))
                 }, 0)
             }
         })

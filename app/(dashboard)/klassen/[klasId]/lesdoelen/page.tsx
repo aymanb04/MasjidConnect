@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase/singleton'
+import { useUnsaved } from '@/lib/hooks/useUnsaved'
 import { readAll } from '@/lib/rapport'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
@@ -78,6 +79,8 @@ export default function LesdoelenPage() {
   const [openComment, setOpenComment] = useState<Set<string>>(new Set())
   const [sel, setSel] = useState<{ lineId: string; goalId: string } | null>(null)
   const [comments, setComments] = useState<Record<string, string>>({})   // unsaved general comments
+
+  useUnsaved(Object.keys(comments).length + Object.keys(goalDrafts).length > 0, 'Er staat commentaar op deze pagina dat nog niet bewaard is. Toch weggaan?', true)
 
   const isStaff = profile ? ['admin', 'super_admin', 'teacher', 'leerlingenbegeleiding'].includes(profile.role) : false
 
@@ -291,15 +294,16 @@ export default function LesdoelenPage() {
     if (failed) setMsg({ kind: 'err', text: `${failed} van ${todo.length} lesdoelen konden niet worden opgeslagen.` })
   }
 
-  async function saveGeneralComment(r: Row) {
+  async function saveGeneralComment(r: Row): Promise<boolean> {
     const text = comments[r.line.id]
-    if (text === undefined || text === (r.line.comment ?? '')) return
+    if (text === undefined || text === (r.line.comment ?? '')) return true
     const { data, error } = await getSupabase().from('rapport_lines')
       .update({ comment: text, updated_by: profile!.id, ...(r.line.done_at && !text.trim() ? { done_at: null } : {}) })
       .eq('id', r.line.id).select('id, rapport_card_id, comment, done_at').maybeSingle()
-    if (error || !data) { if (error) console.error(error); setMsg({ kind: 'err', text: `Commentaar van ${r.name} opslaan mislukt.` }); return }
+    if (error || !data) { if (error) console.error(error); setMsg({ kind: 'err', text: `Commentaar van ${r.name} opslaan mislukt.` }); return false }
     setRows(prev => prev.map(x => x.line.id === r.line.id ? { ...x, line: data as Line } : x))
     setComments(prev => { const n = { ...prev }; delete n[r.line.id]; return n })
+    return true
   }
 
   async function setDone(r: Row, done: boolean, quiet = false): Promise<boolean> {
@@ -318,18 +322,21 @@ export default function LesdoelenPage() {
 
   // "Per leerling": save what is still being typed, close, go to the next one.
   async function finish(r: Row, next: Row | null) {
-    if (comments[r.line.id] !== undefined) await saveGeneralComment(r)
+    // When one of these fails, the message stays on screen and the subject stays open.
+    for (const g of goals) if (!(await saveGoalComment(r, g.id))) return
+    if (!(await saveGeneralComment(r))) return
     if (await setDone(r, true) && next) { setCur(next.line.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   }
 
-  async function saveGoalComment(r: Row, goalId: string) {
+  async function saveGoalComment(r: Row, goalId: string): Promise<boolean> {
     const key = `${r.line.id}:${goalId}`
     const text = goalDrafts[key]
-    if (text === undefined) return
+    if (text === undefined) return true
     if (text !== (markOf(r.line.id, goalId)?.comment ?? '')) {
-      if (!(await saveMark(r, goalId, { comment: text }))) return
+      if (!(await saveMark(r, goalId, { comment: text }))) return false
     }
     setGoalDrafts(prev => { const n = { ...prev }; delete n[key]; return n })
+    return true
   }
 
   function rowStatus(r: Row): string {

@@ -119,6 +119,15 @@ export function computeResult(
   return { result: computePooled(inputs), parts: [], countedWeight: 0, partial: false }
 }
 
+/**
+ * The year's result on the eindrapport: the average of the two semester results,
+ * each counting equally (one decimal). With one semester, that one is the year.
+ */
+export function yearResult(s1: number | null, s2: number | null): number | null {
+  if (s1 === null || s2 === null) return s1 ?? s2
+  return Math.round(((s1 + s2) / 2) * 10) / 10
+}
+
 // ---- helpers for the configuration screen ---------------------------------
 
 export const SOURCE_LABELS: Record<GradeSource, string> = {
