@@ -12,7 +12,7 @@ const TYPOS: Record<string, string> = {
 /** Not an address at all (blocks saving). Empty is fine. */
 export function emailProblem(email: string): string | null {
   const e = email.trim()
-  return !e || /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>.]{2,}$/.test(e) ? null : 'Dit is geen geldig e-mailadres.'
+  return !e || /^[^\s@,;<>".]+(\.[^\s@,;<>".]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(e) ? null : 'Dit is geen geldig e-mailadres.'
 }
 
 /** The address that was probably meant, or null. A hint only: it is saved as typed. */
