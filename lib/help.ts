@@ -210,9 +210,8 @@ export const HELP_ARTICLES: HelpArticle[] = [
     lukt: [
       'Iets verkeerd ingevuld? Klik opnieuw op Markeren en kies dezelfde datum: je ziet wat je toen invulde en kan het aanpassen.',
       'Een les vergeten? Kies bij Markeren de datum van die les.',
-      'Pagina gesloten voor je opsloeg? Open de klas opnieuw op hetzelfde toestel: wat je aanduidde, staat er nog 2 dagen. Klik daarna op opslaan. Meld je je af, dan is het weg.',
     ],
-    keywords: 'afwezig aanwezig te laat verontschuldigd markeren register niet opgeslagen kwijt',
+    keywords: 'afwezig aanwezig te laat verontschuldigd markeren register',
   },
   {
     id: 'mijn-lessen', category: 'Aanwezigheid', for: ['teacher'],
