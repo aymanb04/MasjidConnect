@@ -60,3 +60,21 @@ export function mondayOf(now: Date): string {
   day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7)
   return day.toISOString().slice(0, 10)
 }
+
+/** Monday 17:00 in Belgium on this date, summer and winter. */
+function at17(date: string): Date {
+  const summer = new Date(`${date}T15:00:00Z`)
+  const hour = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', hour: '2-digit', hourCycle: 'h23' }).format(summer)
+  return parseInt(hour, 10) === 17 ? summer : new Date(`${date}T16:00:00Z`)
+}
+
+/**
+ * The week a mail is about: from Monday 17:00 to the last Monday 17:00 before
+ * now. The same for every run of that week, so nothing is missed or told twice.
+ */
+export function mailWeek(now: Date): { week: string; from: Date; to: Date } {
+  const back = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  let week = mondayOf(now)
+  if (now < at17(week)) week = back(week)
+  return { week, from: at17(back(week)), to: at17(week) }
+}

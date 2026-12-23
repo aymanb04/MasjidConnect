@@ -39,9 +39,9 @@ export async function GET(request: Request) {
 
   let last: { week: string; sent: number; failed: number } | null = null
   if (log.data) {
-    const count = (status: string) => supabaseAdmin.from('parent_mail_log').select('id', { count: 'exact', head: true })
-      .eq('tenant_id', tenant).eq('week_start', log.data!.week_start).eq('status', status)
-    const [sent, failed] = await Promise.all([count('sent'), count('failed')])
+    const count = () => supabaseAdmin.from('parent_mail_log').select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenant).eq('week_start', log.data!.week_start)
+    const [sent, failed] = await Promise.all([count().eq('status', 'sent'), count().neq('status', 'sent')])
     if (sent.error || failed.error) return oops('log', (sent.error ?? failed.error)!.message)
     last = { week: log.data.week_start, sent: sent.count ?? 0, failed: failed.count ?? 0 }
   }

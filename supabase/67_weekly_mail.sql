@@ -7,6 +7,8 @@
 --   * parent_mail_digest  who would get a mail for a period (service role only)
 --   * parent_mail_claim   the same, and writes the log row FIRST: an address is
 --                         handed out once per week, so a second run sends nothing
+--   * published_at on homework and shared_at on notes: news counts from the moment
+--                         the pupil can see it, not from when it was typed
 --   * parent_mail_log     per school, week and address: sent or failed. No
 --                         addresses, only a hash; the job deletes it after 8 weeks
 --   * parent_mail_optout  addresses (hash) that want no more mails
@@ -23,7 +25,7 @@ CREATE TABLE IF NOT EXISTS public.parent_mail_log (
   tenant_id   uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   week_start  date NOT NULL,
   email_hash  text NOT NULL,
-  status      text NOT NULL DEFAULT 'claimed' CHECK (status IN ('claimed', 'sent', 'failed')),
+  status      text NOT NULL DEFAULT 'claimed' CHECK (status IN ('claimed', 'sent', 'failed', 'refused')),
   created_at  timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, week_start, email_hash)
 );
@@ -54,6 +56,28 @@ BEGIN
   END LOOP;
 END $do$;
 
+-- When it became visible. Empty for what was visible before this migration.
+ALTER TABLE public.assignments   ADD COLUMN IF NOT EXISTS published_at timestamptz;
+ALTER TABLE public.student_notes ADD COLUMN IF NOT EXISTS shared_at    timestamptz;
+CREATE OR REPLACE FUNCTION public.assignment_published_at() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+BEGIN
+  IF NEW.is_published AND TG_OP = 'INSERT' THEN NEW.published_at := COALESCE(NEW.created_at, now());
+  ELSIF NEW.is_published AND NOT COALESCE(OLD.is_published, false) THEN NEW.published_at := now(); END IF;
+  RETURN NEW;
+END $fn$;
+CREATE OR REPLACE FUNCTION public.note_shared_at() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+BEGIN
+  IF NEW.visible_to_student AND TG_OP = 'INSERT' THEN NEW.shared_at := COALESCE(NEW.created_at, now());
+  ELSIF NEW.visible_to_student AND NOT COALESCE(OLD.visible_to_student, false) THEN NEW.shared_at := now(); END IF;
+  RETURN NEW;
+END $fn$;
+DROP TRIGGER IF EXISTS assignment_published_at ON public.assignments;
+CREATE TRIGGER assignment_published_at BEFORE INSERT OR UPDATE OF is_published ON public.assignments
+  FOR EACH ROW EXECUTE FUNCTION public.assignment_published_at();
+DROP TRIGGER IF EXISTS note_shared_at ON public.student_notes;
+CREATE TRIGGER note_shared_at BEFORE INSERT OR UPDATE OF visible_to_student ON public.student_notes
+  FOR EACH ROW EXECUTE FUNCTION public.note_shared_at();
+
 -- The school is part of the hash: the same parent at two schools is two rows.
 CREATE OR REPLACE FUNCTION public.parent_mail_hash(p_tenant uuid, p_email text)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $fn$
@@ -67,7 +91,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $fn$
     SELECT p.id, lower(btrim(d.parent_email)) AS mail
       FROM public.profiles p JOIN public.student_details d ON d.student_id = p.id
      WHERE p.tenant_id = p_tenant AND p.role::text = 'student' AND p.is_active
-       AND btrim(d.parent_email) ~ '^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>.]{2,}$'
+       AND btrim(d.parent_email) ~* '^[^\s@,;<>".]+(\.[^\s@,;<>".]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$'
   ), enrolled AS (
     SELECT cs.student_id, c.id AS class_id, c.group_id
       FROM public.class_students cs JOIN public.classes c ON c.id = cs.class_id
@@ -75,13 +99,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $fn$
   ), news AS (
     SELECT e.student_id, 'huiswerk' AS kind
       FROM public.assignments a JOIN enrolled e ON e.class_id = a.class_id
-     WHERE a.is_published AND a.created_at >= p_from AND a.created_at < p_to
+     WHERE a.is_published AND COALESCE(a.published_at, a.created_at) >= p_from AND COALESCE(a.published_at, a.created_at) < p_to
        -- No rows in assignment_students = for the whole class.
        AND (NOT EXISTS (SELECT 1 FROM public.assignment_students x WHERE x.assignment_id = a.id)
             OR EXISTS (SELECT 1 FROM public.assignment_students x WHERE x.assignment_id = a.id AND x.student_id = e.student_id))
     UNION
     SELECT n.student_id, 'nota' FROM public.student_notes n
-     WHERE n.tenant_id = p_tenant AND n.visible_to_student AND n.created_at >= p_from AND n.created_at < p_to
+     WHERE n.tenant_id = p_tenant AND n.visible_to_student
+       AND COALESCE(n.shared_at, n.created_at) >= p_from AND COALESCE(n.shared_at, n.created_at) < p_to
     UNION
     SELECT r.student_id, 'rapport' FROM public.rapport_cards r
      WHERE r.tenant_id = p_tenant AND r.status = 'published' AND r.published_at >= p_from AND r.published_at < p_to
@@ -107,9 +132,12 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $fn$
   WITH todo AS (
     SELECT d.* FROM public.parent_mail_digest(p_tenant, p_from, p_to) d
      WHERE EXISTS (SELECT 1 FROM public.tenants t WHERE t.id = p_tenant AND t.weekly_mail AND t.is_active)
-       -- A failed one may be tried again; 'claimed' may have been sent, so it is not.
+       -- A failed one may be tried again the same day, as long as Resend remembers
+       -- the batch and will not send it twice (24 hours). 'claimed' may have been
+       -- sent and 'refused' is an address Resend does not take: not again.
        AND NOT EXISTS (SELECT 1 FROM public.parent_mail_log l WHERE l.tenant_id = p_tenant AND l.week_start = p_week
-                          AND l.email_hash = d.email_hash AND l.status <> 'failed')
+                          AND l.email_hash = d.email_hash
+                          AND NOT (l.status = 'failed' AND l.created_at > now() - interval '20 hours'))
      ORDER BY d.email_hash LIMIT p_max
   ), mine AS (
     -- The unique key decides when two runs overlap: only one gets the address.
@@ -137,7 +165,7 @@ REVOKE ALL ON FUNCTION public.parent_mail_claim(uuid, date, timestamptz, timesta
 REVOKE ALL ON FUNCTION public.set_weekly_mail(boolean)                                       FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.parent_mail_hash(uuid, text)                                TO service_role;
 GRANT EXECUTE ON FUNCTION public.parent_mail_digest(uuid, timestamptz, timestamptz)          TO service_role;
-GRANT EXECUTE ON FUNCTION public.parent_mail_claim(uuid, date, timestamptz, timestamptz, int)TO service_role;
+GRANT EXECUTE ON FUNCTION public.parent_mail_claim(uuid, date, timestamptz, timestamptz, int) TO service_role;
 GRANT EXECUTE ON FUNCTION public.set_weekly_mail(boolean)                                    TO authenticated;
 
 COMMIT;

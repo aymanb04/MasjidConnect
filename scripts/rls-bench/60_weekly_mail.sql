@@ -56,11 +56,28 @@ BEGIN
   PERFORM pg_temp.ok('only a failed one is tried again', (SELECT string_agg(email, ',') FROM parent_mail_claim(tA, w, f, u, 100)), 'twee@x.be');
   PERFORM pg_temp.ok('no address in the log', (SELECT count(*)::text FROM parent_mail_log l WHERE l::text LIKE '%@%'), '0');
 
+  UPDATE parent_mail_log SET status = 'refused' WHERE tenant_id = tA AND week_start = w;
+  PERFORM pg_temp.ok('a refused address is not tried again', (SELECT count(*)::text FROM parent_mail_claim(tA, w, f, u, 100)), '0');
+  UPDATE parent_mail_log SET status = 'failed', created_at = now() - interval '21 hours' WHERE tenant_id = tA AND week_start = w;
+  PERFORM pg_temp.ok('nor a failed one the next day', (SELECT count(*)::text FROM parent_mail_claim(tA, w, f, u, 100)), '0');
+
+  -- typed long ago, visible today
+  INSERT INTO assignments (class_id, created_by, title, is_published, created_at) VALUES (c, tch, 'later', false, '2020-01-01') RETURNING id INTO hw;
+  INSERT INTO assignment_students (assignment_id, student_id) VALUES (hw, stu);
+  res := (SELECT count(*)::text FROM parent_mail_digest(tA, now(), now() + interval '1 second') WHERE email = 'ouder@x.be' AND 'huiswerk' = ANY (kinds));
+  UPDATE assignments SET is_published = true WHERE id = hw;
+  PERFORM pg_temp.ok('homework counts from the moment it is published', res || (SELECT count(*)::text FROM parent_mail_digest(tA, now(), now() + interval '1 second') WHERE email = 'ouder@x.be' AND 'huiswerk' = ANY (kinds)), '01');
+  UPDATE assignments SET title = 'ander' WHERE id = hw;
+  UPDATE student_notes SET visible_to_student = true WHERE student_id = stu AND body = 'intern';
+  PERFORM pg_temp.ok('a note counts from the moment it is shared', (SELECT count(*)::text FROM parent_mail_digest(tA, now(), now() + interval '1 second') WHERE email = 'ouder@x.be' AND 'nota' = ANY (kinds)), '1');
+
   INSERT INTO parent_mail_optout (tenant_id, email_hash) VALUES (tA, parent_mail_hash(tA, 'TWEE@x.be'));
   PERFORM pg_temp.ok('no more mails after opting out', (SELECT string_agg(email, ',') FROM parent_mail_digest(tA, f, u)), 'ouder@x.be');
   UPDATE profiles SET is_active = false WHERE id = stu;
   PERFORM pg_temp.ok('a pupil who left: nothing', (SELECT count(*)::text FROM parent_mail_digest(tA, f, u)), '0');
   UPDATE profiles SET is_active = true WHERE id = stu;
+  UPDATE student_details SET parent_email = 'ouder@x..be' WHERE student_id = stu;
+  PERFORM pg_temp.ok('an address no mail server takes: skipped', (SELECT count(*)::text FROM parent_mail_digest(tA, f, u)), '0');
   UPDATE student_details SET parent_email = 'a@x.be; b@x.be' WHERE student_id = stu;
   PERFORM pg_temp.ok('two addresses in one field: skipped, not mailed wrongly', (SELECT count(*)::text FROM parent_mail_digest(tA, f, u)), '0');
 
