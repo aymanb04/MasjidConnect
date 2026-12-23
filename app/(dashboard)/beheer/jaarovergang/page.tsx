@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -101,7 +102,7 @@ export default function JaarovergangPage() {
 
   async function handleCreateYear() {
     if (!newYearForm.name || !newYearForm.start_date || !newYearForm.end_date) {
-      alert('Vul alle velden in.')
+      toast('Vul alle velden in.')
       return
     }
     setCreating(true)
@@ -113,7 +114,7 @@ export default function JaarovergangPage() {
       is_active: false,
     })
     setCreating(false)
-    if (error) { alert('Fout bij aanmaken: ' + error.message); return }
+    if (error) { toast('Fout bij aanmaken: ' + error.message); return }
     setShowCreateModal(false)
     setNewYearForm({ name: '', start_date: '', end_date: '' })
     loadYears()
@@ -138,9 +139,9 @@ export default function JaarovergangPage() {
       await loadYears()
       // Recoverable (see above), but it must be said: two active years show
       // both years' classes everywhere until it is fixed.
-      if (offErr) alert(`${year.name} is actief, maar het vorige schooljaar kon niet worden uitgezet. Klik nogmaals op Activeren.`)
+      if (offErr) toast(`${year.name} is actief, maar het vorige schooljaar kon niet worden uitgezet. Klik nogmaals op Activeren.`)
     } catch (e: any) {
-      alert('Fout bij activeren: ' + e.message)
+      toast('Fout bij activeren: ' + e.message)
     } finally {
       setActivating(null)
     }
@@ -165,7 +166,7 @@ export default function JaarovergangPage() {
       .eq('is_archived', false)
 
     if (classError) {
-      alert('Fout bij laden van klassen: ' + classError.message)
+      toast('Fout bij laden van klassen: ' + classError.message)
       setLoadingClasses(false)
       return
     }
@@ -189,7 +190,7 @@ export default function JaarovergangPage() {
 
     // A failed read here would roll the year over with pupils or teachers missing.
     if (tlErr || slErr) {
-      alert('Fout bij laden van leerkrachten/leerlingen: ' + (tlErr || slErr)!.message)
+      toast('Fout bij laden van leerkrachten/leerlingen: ' + (tlErr || slErr)!.message)
       setLoadingClasses(false)
       return
     }
@@ -204,7 +205,7 @@ export default function JaarovergangPage() {
       studentIds.length ? supabase.from('profiles').select('id, first_name, last_name').in('id', studentIds).eq('is_active', true) : Promise.resolve({ data: [], error: null }),
     ])
     if (tpErr || spErr) {
-      alert('Fout bij laden van leerkrachten/leerlingen: ' + (tpErr || spErr)!.message)
+      toast('Fout bij laden van leerkrachten/leerlingen: ' + (tpErr || spErr)!.message)
       setLoadingClasses(false)
       return
     }
@@ -391,10 +392,10 @@ export default function JaarovergangPage() {
         if (createdGroupIds.length) {
           await undo(supabase.from('groups').delete().in('id', createdGroupIds))
         }
-        alert('Fout bij jaarovergang — aanmaak ongedaan gemaakt: ' + err.message)
+        toast('Fout bij jaarovergang — aanmaak ongedaan gemaakt: ' + err.message)
       } catch (cleanupErr: any) {
         // Cleanup itself failed — warn the admin that manual cleanup may be needed.
-        alert(
+        toast(
           'Fout bij jaarovergang én bij het ongedaan maken:\n\n' +
           err.message + '\n\n' +
           'Controleer de klassen in het doeljaar en verwijder eventuele deels aangemaakte klassen handmatig.'

@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useState } from 'react'
 import { Archive, Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase/singleton'
@@ -24,7 +25,7 @@ export function DeleteUserButton({ userId, name, onDeleted }: { userId: string; 
       onDeleted()
     } else {
       const data = await res.json()
-      alert('Fout: ' + data.error)
+      toast('Fout: ' + data.error)
       setMode('idle')
     }
   }
@@ -44,7 +45,7 @@ export function DeleteUserButton({ userId, name, onDeleted }: { userId: string; 
       onDeleted()
     } else {
       const data = await res.json()
-      alert('Fout: ' + data.error)
+      toast('Fout: ' + data.error)
       setMode('idle')
     }
   }

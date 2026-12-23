@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
@@ -519,7 +520,7 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
     // treat it as real data. If the roster is empty because the load failed, the
     // LoadError above is showing instead and this is unreachable.
     if (students.length === 0) {
-      alert('Deze klas heeft geen leerlingen. Er is niets om op te slaan.')
+      toast('Deze klas heeft geen leerlingen. Er is niets om op te slaan.', 'info')
       return
     }
     setSaving(true)
@@ -558,7 +559,7 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
     if (failed.length) {
       // Pressing save again is safe: sessions found or made above are reused
       // and the records are upserted.
-      alert((saved.length ? `Opgeslagen voor ${saved.join(', ')}.\n` : '') +
+      toast((saved.length ? `Opgeslagen voor ${saved.join(', ')}.\n` : '') +
             `Niet opgeslagen:\n${failed.join('\n')}\n\nProbeer opnieuw.`)
       return
     }

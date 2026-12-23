@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase/singleton'
@@ -30,7 +31,7 @@ export function ExportUserButton({ userId, name }: { userId: string; name: strin
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) {
-        alert('Export mislukt: ' + (body.error ?? 'onbekende fout'))
+        toast('Export mislukt: ' + (body.error ?? 'onbekende fout'))
         return
       }
       const safe = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-')

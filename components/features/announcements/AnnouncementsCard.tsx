@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { formatRelative, classLabel, byClassLabel } from '@/lib/utils'
@@ -142,7 +143,7 @@ export function AnnouncementsCard({ profile }: { profile: Profile }) {
 
   async function handleDelete(id: string) {
     const { error } = await supabase.from('announcements').delete().eq('id', id)
-    if (error) { console.error(error); alert('Verwijderen mislukt. Probeer het opnieuw.'); return }
+    if (error) { console.error(error); toast('Verwijderen mislukt. Probeer het opnieuw.'); return }
     setAnnouncements(prev => prev.filter(a => a.id !== id))
   }
 
