@@ -231,14 +231,17 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Per klas zie je de leerkracht, of de aanwezigheid is ingevuld en of er huiswerk is gegeven.',
       'Daaronder staan de leerlingen die afwezig waren zonder reden, en alle nota\'s van die week. Klik op een naam om het dossier te openen.',
       'Met de pijltjes bovenaan bekijk je een andere week.',
+      'Bovenaan bij Blijft weg staan de leerlingen die de laatste 3 of meer lesdagen niet aanwezig waren. Die lijst geldt voor vandaag, welke week je ook bekijkt.',
     ],
     letOp: [
       'Een week loopt van maandag tot en met zondag. Elk vak geeft minstens één keer per week huiswerk: "Geen huiswerk" verschijnt pas als de week voorbij is.',
       'Huiswerk telt in de week waarin het is aangemaakt, ook huiswerk op papier. Een concept telt niet.',
       'Vakantie? Zet ze in de Agenda en vink "Geen les" aan. Dan krijgen die klassen geen waarschuwing.',
       'Verontschuldigde leerlingen staan niet in de lijst met afwezigen.',
+      'Blijft weg telt lesdagen, geen vakken: drie vakken op één dag is één dag. Was de leerling bij één vak aanwezig of te laat, dan telt de dag als aanwezig. Een dag waarop geen aanwezigheid is ingevuld, telt niet mee.',
+      'Wie telkens verontschuldigd was, staat bij Blijft weg apart onderaan. Er gaat geen bericht naar ouders of leerlingen.',
     ],
-    keywords: 'weekoverzicht week aandachtspunten huiswerk vergeten afwezig nota opvolgen leerkracht contacteren',
+    keywords: 'weekoverzicht week aandachtspunten huiswerk vergeten afwezig blijft weg wegblijven nota opvolgen leerkracht contacteren',
   },
 
   // ── Punten ──────────────────────────────────────────────────────────────

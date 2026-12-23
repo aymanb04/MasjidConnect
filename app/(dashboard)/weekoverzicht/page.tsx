@@ -12,6 +12,7 @@ import { nl } from 'date-fns/locale'
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
+import { StayingAwayCard } from '@/components/features/weekly/StayingAwayCard'
 import { lastWeekStart, weekStartOf, type ClassWeek, type WeekResult } from '@/lib/weekly-overview'
 import { loadWeek } from '@/lib/weekly-overview-load'
 
@@ -93,6 +94,8 @@ export default function WeekoverzichtPage() {
         <h1 className="page-title">Weekoverzicht</h1>
         <p className="page-subtitle">Aanwezigheid, huiswerk en nota&apos;s per week</p>
       </div>
+
+      {profile.tenant_id && <StayingAwayCard tenantId={profile.tenant_id} />}
 
       <div className="flex items-center gap-2 mb-6">
         <button type="button" onClick={() => setStart(s => subWeeks(s, 1))} className="btn-secondary p-2.5" aria-label="Vorige week"><ChevronLeft size={16} /></button>
