@@ -4,7 +4,7 @@ BEGIN;
 CREATE TEMP TABLE out (n serial, line text);
 CREATE FUNCTION pg_temp.ok(name text, res text, want text) RETURNS void LANGUAGE sql AS $$
   INSERT INTO out (line) VALUES (CASE WHEN res = want THEN 'PASS  ' ELSE 'FAIL  ' END || name ||
-    CASE WHEN res = want THEN '' ELSE ' -- got ' || res || ', want ' || want END)
+    CASE WHEN res = want THEN '' ELSE ' -- got ' || coalesce(res, 'nothing') || ', want ' || want END)
 $$;
 DO $$
 DECLARE
@@ -21,10 +21,12 @@ BEGIN
   PERFORM pg_temp.ok('semester 3 is refused', bench.try(tch, format(ins, cat, stu, 3)), 'E23514');
   PERFORM pg_temp.ok('a pupil cannot add one', bench.try(stu, format(ins, cat, stu, 2)), 'E42501');
   PERFORM pg_temp.ok('another school''s admin cannot either', bench.try(admB, format(ins, cat, stu, 2)), 'E42501');
-  PERFORM bench.try(tch, format('DELETE FROM public.category_scores WHERE category_id = %L AND student_id = %L AND semester = 1', cat, stu));
+  -- As the teacher, because the log skips the service role.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', tch, 'role', 'authenticated')::text, true);
   UPDATE category_scores SET score = 1 WHERE category_id = cat AND student_id = stu AND semester = 1;
-  PERFORM pg_temp.ok('the change log says which semester', (SELECT metadata->'old'->>'semester' FROM audit_logs
-    WHERE entity_type = 'category_scores' AND subject_id = stu ORDER BY created_at DESC LIMIT 1), '1');
+  DELETE FROM category_scores WHERE category_id = cat AND student_id = stu AND semester = 1;
+  PERFORM pg_temp.ok('the change log says which semester was cleared', (SELECT metadata->'old'->>'semester' FROM audit_logs
+    WHERE entity_type = 'category_scores' AND action = 'delete' AND subject_id = stu), '1');
 END $$;
 SELECT line FROM out ORDER BY n;
 ROLLBACK;
