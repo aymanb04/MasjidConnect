@@ -10,7 +10,7 @@ import { groupClasses, sortClasses, withoutGroup } from '@/lib/class-order'
 import { computeMyLessons, type Closure, type Lesson, type LessonTime } from '@/lib/my-lessons'
 
 interface ClassRow { id: string; name: string; color: string; group_id: string | null; group_name?: string; created_at?: string; group_created_at?: string }
-interface Loaded { classes: ClassRow[]; times: LessonTime[]; closures: Closure[]; done: Set<string> }
+interface Loaded { classes: ClassRow[]; times: LessonTime[]; closures: Closure[]; done: Set<string>; /** taken by a colleague: look only */ taken: Set<string> }
 
 const markUrl = (classId: string, date: string) => `/aanwezigheid?klas=${classId}&datum=${date}`
 
@@ -56,7 +56,7 @@ export function MyLessonsCard({ teacherId, onTimetable }: { teacherId: string; o
     <div className="card mb-6 p-5 min-h-[9rem] flex items-center justify-center text-gray-300"><Loader2 size={18} className="animate-spin" /></div>
   )
   if (!data.classes.length) return null
-  if (!data.times.length) return <ClassList classes={data.classes} done={data.done} today={today} />
+  if (!data.times.length) return <ClassList classes={data.classes} done={data.done} taken={data.taken} today={today} />
 
   const byId = Object.fromEntries(data.classes.map(c => [c.id, c]))
   const { when, first, others, closedToday } = lessons
@@ -94,7 +94,7 @@ export function MyLessonsCard({ teacherId, onTimetable }: { teacherId: string; o
           {when !== 'later' && (first.done ? (
             <div className="flex items-center justify-between gap-3 mt-3 text-sm">
               <span className="flex items-center gap-1.5 text-green-700 font-medium"><CheckCircle2 size={15} /> Aanwezigheid opgenomen</span>
-              <Link href={markUrl(first.classId, first.date)} className="text-primary-600 hover:text-primary-700 font-medium py-1">Aanpassen</Link>
+              <Link href={markUrl(first.classId, first.date)} className="text-primary-600 hover:text-primary-700 font-medium py-1">{data.taken.has(first.classId) ? 'Bekijken' : 'Aanpassen'}</Link>
             </div>
           ) : (
             <Link href={markUrl(first.classId, first.date)} className="btn-primary w-full sm:w-auto justify-center mt-3 py-3">
@@ -108,7 +108,7 @@ export function MyLessonsCard({ teacherId, onTimetable }: { teacherId: string; o
         <div className="mt-4">
           <h3 className="text-xs font-semibold text-gray-500 mb-1">{when === 'later' ? 'Ook die dag' : 'Andere lessen vandaag'}</h3>
           <ul className="divide-y divide-border">
-            {others.map((l, i) => <OtherLesson key={i} lesson={l} name={label(byId[l.classId])} canMark={when !== 'later'} />)}
+            {others.map((l, i) => <OtherLesson key={i} lesson={l} name={label(byId[l.classId])} canMark={when !== 'later'} taken={data.taken.has(l.classId)} />)}
           </ul>
         </div>
       )}
@@ -116,7 +116,7 @@ export function MyLessonsCard({ teacherId, onTimetable }: { teacherId: string; o
   )
 }
 
-function OtherLesson({ lesson, name, canMark }: { lesson: Lesson; name: string; canMark: boolean }) {
+function OtherLesson({ lesson, name, canMark, taken }: { lesson: Lesson; name: string; canMark: boolean; taken: boolean }) {
   return (
     <li className="flex items-center gap-3 py-2 text-sm">
       <span className="flex-1 min-w-0">
@@ -125,14 +125,14 @@ function OtherLesson({ lesson, name, canMark }: { lesson: Lesson; name: string; 
           <span className="tabular-nums">{lesson.start}–{lesson.end}</span>{lesson.location && ` · ${lesson.location}`}
         </span>
       </span>
-      {canMark && <MarkButton classId={lesson.classId} date={lesson.date} done={lesson.done} name={name} />}
+      {canMark && <MarkButton classId={lesson.classId} date={lesson.date} done={lesson.done} taken={taken} name={name} />}
     </li>
   )
 }
 
-function MarkButton({ classId, date, done, name }: { classId: string; date: string; done: boolean; name: string }) {
+function MarkButton({ classId, date, done, taken, name }: { classId: string; date: string; done: boolean; taken: boolean; name: string }) {
   return (
-    <Link href={markUrl(classId, date)} aria-label={`Aanwezigheid ${done ? 'aanpassen' : 'opnemen'}: ${name}`}
+    <Link href={markUrl(classId, date)} aria-label={`Aanwezigheid ${!done ? 'opnemen' : taken ? 'bekijken' : 'aanpassen'}: ${name}`}
       className={`flex-shrink-0 flex items-center gap-1.5 min-h-[2.25rem] text-xs px-3 rounded-lg border font-medium transition-colors ${
         done ? 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100'
              : 'border-primary-200 bg-primary-50 text-primary-700 hover:bg-primary-100'}`}>
@@ -141,7 +141,7 @@ function MarkButton({ classId, date, done, name }: { classId: string; date: stri
   )
 }
 
-function ClassList({ classes, done, today }: { classes: ClassRow[]; done: Set<string>; today: string }) {
+function ClassList({ classes, done, taken, today }: { classes: ClassRow[]; done: Set<string>; taken: Set<string>; today: string }) {
   return (
     <section className="card mb-6 p-5" aria-labelledby="mijn-klassen">
       <div className="flex items-center justify-between">
@@ -160,7 +160,7 @@ function ClassList({ classes, done, today }: { classes: ClassRow[]; done: Set<st
                   <Link href={`/klassen/${c.id}`} className="flex-1 min-w-0 font-medium text-gray-800 hover:text-primary-700 break-words">
                     {withoutGroup(c.name, c.group_name ?? '')}
                   </Link>
-                  <MarkButton classId={c.id} date={today} done={done.has(c.id)} name={label(c)} />
+                  <MarkButton classId={c.id} date={today} done={done.has(c.id)} taken={taken.has(c.id)} name={label(c)} />
                 </li>
               ))}
             </ul>
@@ -179,17 +179,18 @@ async function load(teacherId: string, today: string): Promise<Loaded> {
   const classes = sortClasses((links ?? []).map((r: any) => r.classes).filter((c: any) => c && !c.is_archived)
     .map((c: any): ClassRow => ({ ...c, group_name: c.groups?.name, group_created_at: c.groups?.created_at })))
   const ids = classes.map(c => c.id)
-  if (!ids.length) return { classes, times: [], closures: [], done: new Set() }
+  if (!ids.length) return { classes, times: [], closures: [], done: new Set(), taken: new Set() }
 
   const [times, closures, sessions] = await Promise.all([
     supabase.from('class_sessions').select('class_id, day_of_week, start_time, end_time, location').in('class_id', ids),
     supabase.from('calendar_events').select('title, starts_on, ends_on, audience, group_id').eq('is_closure', true).gte('ends_on', today),
-    supabase.from('attendance_sessions').select('class_id').in('class_id', ids).eq('session_date', today),
+    supabase.from('attendance_sessions').select('class_id, teacher_id').in('class_id', ids).eq('session_date', today),
   ])
   const failed = times.error ?? closures.error ?? sessions.error
   if (failed) throw failed
   return {
     classes, times: (times.data ?? []) as LessonTime[], closures: (closures.data ?? []) as Closure[],
     done: new Set((sessions.data ?? []).map((s: any) => s.class_id)),
+    taken: new Set((sessions.data ?? []).filter((s: any) => s.teacher_id !== teacherId).map((s: any) => s.class_id)),
   }
 }

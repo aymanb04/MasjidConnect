@@ -206,6 +206,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Elk vak krijgt zijn eigen aanwezigheid, alleen voor de leerlingen die dat vak volgen.',
       'De ouders zien de afwezigheden van hun eigen kind.',
       'Een les die niet opgenomen is, verschijnt bij het bestuur als "Niet gemarkeerd".',
+      'Nam een collega de aanwezigheid van jullie klas al op, dan zie je ze wel, maar kan je ze niet aanpassen. Dat kan wie ze opnam, of het bestuur.',
     ],
     lukt: [
       'Iets verkeerd ingevuld? Klik opnieuw op Markeren en kies dezelfde datum: je ziet wat je toen invulde en kan het aanpassen.',
