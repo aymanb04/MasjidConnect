@@ -110,7 +110,7 @@ export default function GebruikersAfdrukkenPage() {
         }
       `}</style>
 
-      <div className="no-print sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-3 mb-4 flex flex-wrap items-center gap-3">
+      <div className="print-toolbar no-print sticky top-0 z-10 bg-white border-b border-gray-200 mb-4 flex flex-wrap items-center gap-3">
         <button onClick={() => window.print()} disabled={!!err} className="btn-primary text-sm flex items-center gap-1.5">
           <Printer size={14} /> Afdrukken / PDF
         </button>
