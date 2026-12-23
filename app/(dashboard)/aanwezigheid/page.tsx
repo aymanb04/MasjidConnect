@@ -21,11 +21,16 @@ const STATUS_OPTIONS: { value: AttendanceStatus; label: string; short: string; c
   { value: 'excused',  label: 'Verontschuldigd',   short: 'Veront.',  color: 'text-blue-500',  bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100',    solid: 'bg-blue-600 text-white',  icon: FileCheck },
 ]
 
-/** "Groep 3 Koran" under the heading "Groep 3" → "Koran". Other names stay as they are. */
+/**
+ * "Groep 3 Koran" under the heading "Groep 3" → "Koran". Schools choose their own
+ * names, so it compares with the real group name and only cuts at a separator:
+ * "Niveau 10 Koran" in "Niveau 1" and "Arabisch" in "A" stay as they are.
+ */
 function withoutGroup(name: string, group: string): string {
   if (!group || !name.toLowerCase().startsWith(group.toLowerCase())) return name
-  const rest = name.slice(group.length).replace(/^[\s·:–—-]+/, '').trim()
-  return rest || name
+  const rest = name.slice(group.length)
+  if (!/^[\s·:–—-]/.test(rest)) return name
+  return rest.replace(/^[\s·:–—-]+/, '').trim() || name
 }
 
 const STATUS_BADGE: Record<AttendanceStatus, { label: string; color: string }> = {
