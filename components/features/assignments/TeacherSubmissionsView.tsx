@@ -127,8 +127,28 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
 
   const getFb = (id: string) => feedbacks[id] ?? { score: '', comment: '' }
 
+  // After a first score, open the next pupil who has none yet, so grading a
+  // whole class is: type, Enter, type, Enter. Re-scoring someone stays put.
+  function goToNext(current: string) {
+    const i = roster.findIndex(r => r.student_id === current)
+    const order = [...roster.slice(i + 1), ...roster.slice(0, i)]
+    const next = order.find(r => r.submission?.submission_feedback?.[0]?.score == null && !saved.has(r.student_id)
+      && !leftClass.has(r.student_id))   // no longer in the class: can't be scored
+    window.setTimeout(() => {          // long enough to see "Opgeslagen!"
+      setExpanded(next?.student_id ?? null)
+      if (!next) return
+      requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(`[data-grade-row="${next.student_id}"]`)
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        row?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
+        row?.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true })
+      })
+    }, 650)
+  }
+
   async function saveFeedback(entry: RosterEntry) {
     const fb = getFb(entry.student_id)
+    const firstScore = entry.submission?.submission_feedback?.[0]?.score == null && !saved.has(entry.student_id) && fb.score !== ''
     setSaving(entry.student_id)
     setError('')
     setRowErr(prev => { const n = { ...prev }; delete n[entry.student_id]; return n })
@@ -171,6 +191,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
 
       setSaved(prev => new Set(prev).add(entry.student_id))
       onGraded?.()
+      if (firstScore) goToNext(entry.student_id)
     } catch (e: any) {
       // e.message is the raw English Postgres string; keep it in the console.
       console.error(e)
@@ -263,7 +284,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
             const didHand = sub && sub.status !== 'draft'
 
             return (
-              <div key={entry.student_id} className="border border-border rounded-xl overflow-hidden">
+              <div key={entry.student_id} data-grade-row={entry.student_id} className="border border-border rounded-xl overflow-hidden scroll-mt-24">
                 <div
                   className="flex items-center gap-3 px-4 py-3.5 cursor-pointer hover:bg-gray-50 transition-colors"
                   onClick={() => setExpanded(isOpen ? null : entry.student_id)}
@@ -410,6 +431,8 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                               : String(hasFb?.score ?? '')}
                             onChange={e => setFeedbacks(prev => ({
                               ...prev, [entry.student_id]: { ...getFb(entry.student_id), score: e.target.value } }))}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveFeedback(entry) } }}
+                            enterKeyHint="next"
                             placeholder="0"
                             className="input"
                           />
@@ -441,6 +464,11 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                             : <><Star size={13} /> Punten opslaan</>
                         }
                       </button>
+                      {roster.length > 1 && (
+                        <span className="ml-3 hidden text-xs text-gray-400 sm:inline">
+                          Of druk op Enter. Daarna gaat het verder naar de volgende leerling zonder punten.
+                        </span>
+                      )}
                       {rowErr[entry.student_id] && (
                         <p role="alert" className="mt-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{rowErr[entry.student_id]}</p>
                       )}
