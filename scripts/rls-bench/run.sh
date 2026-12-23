@@ -29,6 +29,9 @@ echo "── with the wall (and the 47 audit triggers)";    echo "SELECT bench.c
 # oudercontact_skips). Left out: the booking policies 57 rewrites on purpose
 # (rls-bench 50_oudercontact.sql tests those instead).
 snap="SELECT md5(string_agg(tablename||policyname||permissive||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,''), '|' ORDER BY tablename, policyname)) FROM pg_policies WHERE schemaname='public' AND tablename IN (SELECT tablename FROM bench_meta.pre48_policies) AND NOT (tablename = 'oudercontact_bookings' AND policyname IN ('teacher_read_slot_bookings','student_manage_own_booking','teacher_manage_slot_bookings'))"
+# 66 adds read policies to two of those tables: newest first, so it goes before
+# 48. The loop below applies it again.
+q < supabase/66_rollback.sql >/dev/null || { echo "FAIL  66_rollback.sql"; exit 1; }
 q < supabase/48_rollback.sql >/dev/null || { echo "FAIL  48_rollback.sql"; exit 1; }
 # The pre-48 policies of the tables that still exist (55 and 56 drop tables).
 pre48=$(echo "SELECT md5(string_agg(sig, '|' ORDER BY tablename, policyname)) FROM bench_meta.pre48_policies WHERE to_regclass('public.' || quote_ident(tablename)) IS NOT NULL AND NOT (tablename = 'oudercontact_bookings' AND policyname IN ('teacher_read_slot_bookings','student_manage_own_booking','teacher_manage_slot_bookings'))" | q)
@@ -130,6 +133,13 @@ SQL
 ( echo "SET check_function_bodies = off;"; cat supabase/55_drop_student_reports.sql ) | q >/dev/null || { echo "FAIL  55 on an empty table"; exit 1; }
 gone55=$(echo "SELECT to_regclass('public.student_reports') IS NULL" | q)
 [ "$gone55" = "t" ] && echo "PASS  55 drops the empty table" || { echo "FAIL  student_reports still there"; ok55=0; }
+echo "── attendance of a colleague (66)"
+coll=$(q < scripts/rls-bench/59_attendance_colleague.sql) || { echo "FAIL  59_attendance_colleague.sql"; exit 1; }
+echo "$coll"
+q < supabase/66_rollback.sql >/dev/null || { echo "FAIL  66_rollback.sql"; exit 1; }
+gone66=$(echo "SELECT to_regprocedure('public.my_class_attendance_session_ids()') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polname LIKE 'teacher_read_class_attendance%')" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/66_attendance_read_colleague.sql ) | q >/dev/null || { echo "FAIL  re-applying 66"; exit 1; }
+[ "$gone66" = "t" ] && echo "PASS  66_rollback removes both policies and the lookup" || echo "FAIL  66_rollback leaves something behind"
 echo "── oudercontact (57)"
 ouder=$(q < scripts/rls-bench/50_oudercontact.sql) || { echo "FAIL  50_oudercontact.sql"; exit 1; }
 echo "$ouder"
@@ -233,6 +243,9 @@ echo "$marks" | grep -q "^PASS" || { echo "FAIL  rapport marks checks printed no
 [ "$changed54" = "0" ]     || { echo "FAIL  migration 54 changes $changed54 outcomes"; fail=1; }
 [ "$ok55" = "1" ]          || { echo "FAIL  migration 55 guard checks (above)"; fail=1; }
 [ "$ok56" = "1" ]          || { echo "FAIL  migration 56 checks (above)"; fail=1; }
+echo "$coll" | grep -q "^FAIL" && { echo "FAIL  attendance of a colleague checks (above)"; fail=1; }
+echo "$coll" | grep -q "^PASS" || { echo "FAIL  attendance of a colleague checks printed nothing"; fail=1; }
+[ "$gone66" = "t" ]        || { echo "FAIL  66_rollback (above)"; fail=1; }
 echo "$ouder" | grep -q "^FAIL" && { echo "FAIL  oudercontact checks (above)"; fail=1; }
 echo "$ouder" | grep -q "^PASS" || { echo "FAIL  oudercontact checks printed nothing"; fail=1; }
 echo "$doelen" | grep -q "^FAIL" && { echo "FAIL  lesdoelen checks (above)"; fail=1; }
