@@ -143,6 +143,17 @@
 /* Framer Motion layout animations */
 .layout-enter { animation: slideUp 0.25s ease-out; }
 
+/* Homework handed in: the check draws itself, the ring settles. Without
+   motion the finished check is simply there. */
+.submit-check circle, .submit-check path { stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: no-preference) {
+  .submit-check circle { stroke-dasharray: 76; stroke-dashoffset: 76; animation: submit-draw .45s ease-out forwards; }
+  .submit-check path   { stroke-dasharray: 20; stroke-dashoffset: 20; animation: submit-draw .3s .4s ease-out forwards; }
+  .submit-pop          { animation: submit-pop .5s cubic-bezier(.2,.9,.3,1.3) both; }
+}
+@keyframes submit-draw { to { stroke-dashoffset: 0; } }
+@keyframes submit-pop  { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+
 /* Raakvlakken op een telefoon.
  *
  * Gemeten op 2026-09-30 met een iPhone 13-viewport: /beheer had 118 knoppen van

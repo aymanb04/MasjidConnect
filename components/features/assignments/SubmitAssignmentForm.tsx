@@ -26,7 +26,7 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
   const [files, setFiles]       = useState<File[]>([])
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState('')
-  const [success, setSuccess]   = useState(false)
+  const [success, setSuccess]   = useState<Date | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -112,7 +112,7 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
           throw rowErr
         }
       }
-      setSuccess(true)
+      setSuccess(new Date())
       setFiles([])
       onSubmitted?.()
     } catch (e: any) {
@@ -269,8 +269,17 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">{error}</div>
           )}
           {success && (
-            <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-xl text-sm text-green-700 flex items-center gap-2">
-              <CheckCircle2 size={16}/> Taak succesvol ingediend!
+            <div role="status" className="submit-pop mb-4 flex items-center gap-3.5 rounded-xl border border-green-200 bg-green-50 p-4">
+              <svg className="submit-check h-11 w-11 flex-shrink-0 text-green-600" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+                <circle cx="14" cy="14" r="12" />
+                <path d="M8.5 14.5l3.6 3.6 7.4-7.6" />
+              </svg>
+              <div>
+                <p className="font-semibold text-green-800">Ingediend</p>
+                <p className="text-sm text-green-700">
+                  Je leerkracht ziet je taak nu. Ingediend om {success.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}.
+                </p>
+              </div>
             </div>
           )}
 
