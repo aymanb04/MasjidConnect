@@ -559,6 +559,7 @@ export default function BeheerPage() {
           <EditUserModal
             user={editUser}
             tenantId={profile.tenant_id!}
+            isSelf={editUser.id === profile.id}
             onClose={() => setEditUser(null)}
             onSaved={loadData}
           />

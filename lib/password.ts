@@ -30,15 +30,30 @@ export function policyProblem(pw: string): string | null {
  * would tell them the change failed when it did not.
  */
 export async function clearMustChangePassword(supabase: SupabaseClient): Promise<void> {
-  try {
-    const { data } = await supabase.auth.getSession()
-    const token = data.session?.access_token
-    if (!token) return
-    await fetch('/api/user/password-changed', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    })
-  } catch (e) {
-    console.error('[password] kon de vlag niet wissen', e)
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise(r => setTimeout(r, 1000 * i))
+    try {
+      const { data } = await supabase.auth.getSession()
+      const token = data.session?.access_token
+      if (!token) return
+      const res = await fetch('/api/user/password-changed', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) return
+      console.error('[password] kon de vlag niet wissen', res.status)
+    } catch (e) {
+      console.error('[password] kon de vlag niet wissen', e)
+    }
   }
+}
+
+/** Why signing in failed. Bad reception must not read as "wrong password". */
+export function signInProblem(error: { name?: string; status?: number; code?: string }, wrong: string): string {
+  if (error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500) {
+    return 'Geen verbinding met de server. Kijk je internet na en probeer het opnieuw.'
+  }
+  if (error.status === 429) return 'Te veel pogingen na elkaar op dit netwerk. Wacht vijf minuten en probeer het opnieuw. Je wachtwoord is niet geblokkeerd.'
+  if (error.code === 'user_banned') return 'Met dit account kan je niet meer inloggen. Vraag het aan het bestuur van de school.'
+  return wrong
 }

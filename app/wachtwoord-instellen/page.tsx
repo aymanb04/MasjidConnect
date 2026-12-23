@@ -19,7 +19,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { MeemMark } from '@/components/ui/MeemMark'
-import { policyProblem, clearMustChangePassword } from '@/lib/password'
+import { policyProblem, signInProblem, clearMustChangePassword } from '@/lib/password'
 import { KeyRound, Loader2, Eye, EyeOff } from 'lucide-react'
 
 export default function WachtwoordInstellenPage() {
@@ -60,7 +60,7 @@ export default function WachtwoordInstellenPage() {
     if (next !== repeat) { setError('De twee nieuwe wachtwoorden zijn niet gelijk.'); return }
     const problem = policyProblem(next)
     if (problem) { setError(problem); return }
-    if (next === current) { setError('Kies een ander wachtwoord dan het wachtwoord dat je kreeg.'); return }
+    if (next === current) { setError('Kies een ander wachtwoord dan het wachtwoord waarmee je net inlogde.'); return }
 
     setSaving(true)
 
@@ -73,7 +73,7 @@ export default function WachtwoordInstellenPage() {
       password: current,
     })
     if (checkErr) {
-      setError('Het wachtwoord dat je kreeg klopt niet. Kijk het blad van je leerkracht nog eens na.')
+      setError(signInProblem(checkErr, 'Je huidige wachtwoord klopt niet. Dat is het wachtwoord waarmee je net inlogde.'))
       setSaving(false)
       return
     }
@@ -106,7 +106,7 @@ export default function WachtwoordInstellenPage() {
 
         <form onSubmit={submit} className="card space-y-4 p-6">
           <div>
-            <label className="label" htmlFor="huidig">Het wachtwoord dat je kreeg</label>
+            <label className="label" htmlFor="huidig">Het wachtwoord waarmee je net inlogde</label>
             <input id="huidig" type={show ? 'text' : 'password'} className="input"
               value={current} onChange={e => setCurrent(e.target.value)}
               autoComplete="current-password" required />

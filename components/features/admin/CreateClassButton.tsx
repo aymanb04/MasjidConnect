@@ -1,5 +1,6 @@
 'use client'
 
+import { schoolYearFor } from '@/lib/school-year'
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { CLASS_COLORS } from '@/lib/class-colors'
@@ -45,14 +46,11 @@ export function CreateClassButton({ tenantId, onCreated }: Props) {
         }
         let years = data ?? []
         if (!years.length) {
-          const year = new Date().getFullYear()
           const { data: newYear, error: newYearErr } = await supabase
             .from('school_years')
             .insert({
               tenant_id: tenantId,
-              name: `${year}-${year + 1}`,
-              start_date: `${year}-09-01`,
-              end_date: `${year + 1}-06-30`,
+              ...schoolYearFor(new Date()),
               is_active: true,
             })
             .select()

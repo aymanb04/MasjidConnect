@@ -17,7 +17,7 @@ import { PROFILE_COLUMNS } from '@/lib/profile-contacts'
  * unusable either way, drop it so the cycle cannot start.
  */
 async function endSession(reason: string) {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })   // this device, not the person's other ones
     window.location.href = `/login?reden=${reason}`
 }
 
@@ -28,15 +28,15 @@ async function loadProfile(userId: string): Promise<Loaded> {
     // which is how a genuinely missing profile stays distinguishable from a
     // transient query failure. single() reports both as an error, and signing a
     // user out on a network blip would be worse than the bug being fixed.
-    const first = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
-    if (first.error) {
-        const retry = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
-        if (retry.error) return { profile: null, fatal: 'profiel-onbereikbaar' }
-        if (!retry.data) return { profile: null, fatal: 'geen-profiel' }
-        return { profile: retry.data as Profile, fatal: null }
+    // A few tries with a pause: giving up means logging in again.
+    for (const wait of [0, 500, 2000, 4000]) {
+        if (wait) await new Promise(r => setTimeout(r, wait))
+        const { data, error } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
+        if (error) { console.error(error); continue }
+        if (!data) return { profile: null, fatal: 'geen-profiel' }
+        return { profile: data as Profile, fatal: null }
     }
-    if (!first.data) return { profile: null, fatal: 'geen-profiel' }
-    return { profile: first.data as Profile, fatal: null }
+    return { profile: null, fatal: 'profiel-onbereikbaar' }
 }
 
 export function useProfile() {
