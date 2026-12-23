@@ -5,7 +5,7 @@ BEGIN;
 CREATE TEMP TABLE out (n serial, line text);
 CREATE FUNCTION pg_temp.ok(name text, res text, want text) RETURNS void LANGUAGE sql AS $$
   INSERT INTO out (line) VALUES (CASE WHEN res LIKE want THEN 'PASS  ' ELSE 'FAIL  ' END || name ||
-    CASE WHEN res LIKE want THEN '' ELSE ' -- got ' || res || ', want ' || want END)
+    CASE WHEN res LIKE want THEN '' ELSE ' -- got ' || coalesce(res, 'nothing') || ', want ' || want END)
 $$;
 CREATE FUNCTION pg_temp.who(s text, r text) RETURNS uuid LANGUAGE sql AS $$
   SELECT id FROM bench.people WHERE school = s AND role = r
