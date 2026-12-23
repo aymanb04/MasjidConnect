@@ -9,7 +9,7 @@ import { computeRapportLines, recalculateCard, SkipError, findMissingParts, coun
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
-import { computeYearLines, yearWarnings } from '@/lib/rapport-year'
+import { computeYearLines, outdatedYearCards, yearWarnings } from '@/lib/rapport-year'
 import { ReadyCheck } from '@/components/features/rapport/ReadyCheck'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { formatDate } from '@/lib/utils'
@@ -328,7 +328,19 @@ export default function RapportenPage() {
 
   async function handlePublishAll() {
     if (kind === 'doelen') return handlePublishAllDoelen()
-    if (drafts.some(s => cards[s.id].mode === 'mark')) return handlePublishAllMarks()
+    // An eindrapport is a copy of the two semesters; one that no longer matches stays concept.
+    let outdated = new Set<string>()
+    if (kind === 'eind') {
+      try { outdated = await outdatedYearCards(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id })), year!.id) }
+      catch (e) { console.error(e); setErr('Kon niet nakijken of de eindrapporten nog kloppen met semester 1 en 2. Probeer het opnieuw.'); return }
+      if (outdated.size === drafts.length) {
+        setErr('Deze eindrapporten kloppen niet meer met de rapporten van semester 1 en 2. Klik eerst op "Scores bijwerken".')
+        return
+      }
+    }
+    const old = outdated.size ? `\n\nLet op: ${outdated.size} ${outdated.size === 1 ? 'eindrapport klopt' : 'eindrapporten kloppen'} niet meer met semester 1 en 2 en ${outdated.size === 1 ? 'blijft' : 'blijven'} concept. Klik daarvoor op "Scores bijwerken".` : ''
+    const checkOld = (id: string) => { if (outdated.has(id)) throw new SkipError('klopt niet meer met semester 1 en 2') }
+    if (drafts.some(s => cards[s.id].mode === 'mark')) return handlePublishAllMarks(old, checkOld)
     // Say how many still have an empty score: publishing is when families see it.
     const { data: empty, error: emptyErr } = await getSupabase().from('rapport_lines')
       .select('rapport_card_id').in('rapport_card_id', drafts.map(s => cards[s.id].id)).is('result', null)
@@ -350,9 +362,10 @@ Let op: ${emptyCards} ${emptyCards === 1 ? 'rapport heeft' : 'rapporten hebben'}
       (partialCards ? `
 
 Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebben'} een vak met een onvolledige score: berekend zonder een onderdeel van de puntenverdeling (bv. het examen ontbreekt nog). Open het rapport om te zien welk.` : '') +
-      (partialErr ? `\n\nLet op: kon niet controleren of er onvolledige scores zijn.` : '')
+      (partialErr ? `\n\nLet op: kon niet controleren of er onvolledige scores zijn.` : '') + old
     )) return
     await runBulk('gepubliceerd', drafts, async s => {
+      checkOld(s.id)
       const { data, error } = await getSupabase().from('rapport_cards').update({
         status: 'published', published_by: profile!.id, published_at: new Date().toISOString(),
       }).eq('id', cards[s.id].id).eq('status', 'draft').select('id')
@@ -364,7 +377,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
 
   // Mark mode: a rapport with a subject without a mark, or Voldoende/Onvoldoende
   // without a comment, is not published (the database refuses it too); the rest is.
-  async function handlePublishAllMarks() {
+  async function handlePublishAllMarks(old: string, checkOld: (id: string) => void) {
     const notReady = new Set(markLines.filter(l => lineProblem(l)).map(l => l.rapport_card_id))
     const notDone = new Set(markLines.filter(l => !l.done_at).map(l => l.rapport_card_id))
     const ready = drafts.filter(s => !notReady.has(cards[s.id].id))
@@ -377,9 +390,10 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
     if (!await ask(
       `${ready.length} ${ready.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
       (waiting ? `\n\n${waiting} ${waiting === 1 ? 'rapport is' : 'rapporten zijn'} nog niet klaar (vak zonder beoordeling of zonder verplicht commentaar) en ${waiting === 1 ? 'blijft' : 'blijven'} concept.` : '') +
-      (open ? `\n\nLet op: bij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '')
+      (open ? `\n\nLet op: bij ${open} ${open === 1 ? 'rapport is' : 'rapporten is'} nog niet elk vak afgerond door de leerkracht.` : '') + old
     )) return
     await runBulk('gepubliceerd', drafts, async s => {
+      checkOld(s.id)
       if (notReady.has(cards[s.id].id)) throw new SkipError('nog niet klaar')
       const { data, error } = await getSupabase().from('rapport_cards').update({
         status: 'published', published_by: profile!.id, published_at: new Date().toISOString(),

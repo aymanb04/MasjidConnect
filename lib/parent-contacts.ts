@@ -12,7 +12,7 @@ const TYPOS: Record<string, string> = {
 /** Not an address at all (blocks saving). Empty is fine. */
 export function emailProblem(email: string): string | null {
   const e = email.trim()
-  return !e || /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>.]{2,}$/.test(e) ? null : 'Dit is geen geldig e-mailadres.'
+  return !e || /^[^\s@,;<>".]+(\.[^\s@,;<>".]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(e) ? null : 'Dit is geen geldig e-mailadres.'
 }
 
 /** The address that was probably meant, or null. A hint only: it is saved as typed. */
@@ -29,11 +29,19 @@ const words = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g
 export const nameKeys = (p: { first: string; last: string }) =>
   Array.from(new Set([words(`${p.first} ${p.last}`), words(`${p.last} ${p.first}`)]))
 
-/** A phone number, not a birth date or a national number: 0..., +... or 00..., 9 to 15 digits, no date. */
+/** A phone number, not a birth date or a national number: 0..., +... or 00..., 9 to 15 digits, no date.
+ *  Eleven digits starting with 0 is a national number (born in 2000-2009). */
 export function isPhone(cell: string): boolean {
   const digits = cell.replace(/\D/g, '')
   return /^(\+|0)[\d\s./()-]+$/.test(cell) && digits.length >= 9 && digits.length <= 15 &&
+    !(digits.length === 11 && digits[0] === '0') &&
     !/^\d{1,2}[./-]\d{1,2}[./-](\d{2}|\d{4})\b/.test(cell) && !/^\d{2}\.\d{2}\.\d{2}\s*-/.test(cell)
+}
+
+/** Excel drops the first 0 of a number: 470123456 is the mobile number 0470123456. */
+export function readPhone(cell: string): string | undefined {
+  if (isPhone(cell)) return cell
+  return /^4\d{8}$/.test(cell.replace(/\s/g, '')) ? `0${cell}` : undefined
 }
 
 export interface PasteResult {
@@ -58,9 +66,9 @@ export function matchPaste(text: string, pupils: PupilContact[], others: { first
   const skipped: PasteResult['skipped'] = []
   const rows = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
     const cells = line.split(line.includes('\t') ? '\t' : ';').map(c => c.trim()).filter(Boolean)
-    const email = cells.find(c => c.includes('@')), phone = cells.find(isPhone)
+    const email = cells.find(c => c.includes('@')), phoneCell = cells.find(readPhone), phone = phoneCell && readPhone(phoneCell)
     // Dates and numbers next to the name (birth date, national number) are left out.
-    const key = words(cells.filter(c => c !== email && c !== phone && /\p{L}/u.test(c)).join(' '))
+    const key = words(cells.filter(c => c !== email && c !== phoneCell && /\p{L}/u.test(c)).join(' '))
     return { line, email, phone, key }
   })
   // The same name on two lines with other details: maybe two children. Neither is used.
