@@ -179,7 +179,7 @@ export default function RapportenAfdrukkenPage() {
         </Link>
         <PrintButton disabled={!shown.length} />
         {groups.length > 1 && (
-          <select value={group} onChange={e => setGroup(e.target.value)} className="input text-sm py-1.5 w-auto">
+          <select value={group} onChange={e => setGroup(e.target.value)} className="input text-sm py-1.5 w-auto max-w-full">
             <option value="">Alle groepen</option>
             {groups.map(g => <option key={g} value={g}>{g || 'Zonder groep'}</option>)}
           </select>
