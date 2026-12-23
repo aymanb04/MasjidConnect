@@ -127,6 +127,16 @@ export default function RapportDocument({
         .rapport-doc .rp-signs .rp-slot{ border-top:1px solid var(--ink); padding-top:8px; }
         .rapport-doc .rp-signs small, .rapport-doc .rp-school small{ color:var(--muted); }
 
+        /* Paper. Colours without the browser's "background graphics" setting (a phone has
+           none), and the 14mm edge on EVERY sheet: a long rapport's second page started
+           3mm from the paper edge, where many printers cannot print. */
+        @media print {
+          .rapport-doc, .rapport-doc *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+          .rapport-doc{ -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+          .rapport-doc tr, .rapport-doc .rp-goal-general, .rapport-doc .rp-signs{ break-inside:avoid; }
+          .rapport-doc .rp-goal-subject > .rp-subject{ break-after:avoid; }
+        }
+
         /* Phone screens. The A4 sheet (14mm padding, four meta columns) is wider
            than a phone; because the document is RTL, the extra width spilled off
            the LEFT edge, where no horizontal scroll can reach: the school address

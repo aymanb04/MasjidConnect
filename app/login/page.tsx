@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase/singleton'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { MeemMark } from '@/components/ui/MeemMark'
 import { cn } from '@/lib/utils'
+import { nextAfterLogin } from '@/lib/login-next'
 import Link from "next/link";
 
 export default function LoginPage() {
@@ -31,7 +32,7 @@ export default function LoginPage() {
   // their password.
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) window.location.href = '/dashboard'
+      if (session) window.location.href = nextAfterLogin(window.location.search, window.location.origin)
     })
   }, [])
 
@@ -48,7 +49,7 @@ export default function LoginPage() {
       return
     }
 
-    window.location.href = '/dashboard'
+    window.location.href = nextAfterLogin(window.location.search, window.location.origin)
   }
 
   return (
