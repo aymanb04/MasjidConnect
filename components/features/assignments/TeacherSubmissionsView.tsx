@@ -135,7 +135,13 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
   const graded   = roster.filter(r => r.submission?.submission_feedback?.[0]?.score != null)
   const anyTasks = roster.some(r => r.task_text)
 
-  const getFb = (id: string) => feedbacks[id] ?? { score: '', comment: '' }
+  // Not typed in yet = what is already saved. It used to start empty, so saving
+  // a graded pupil again, or changing only the comment, wiped the score.
+  const getFb = (id: string) => {
+    if (feedbacks[id]) return feedbacks[id]
+    const old = roster.find(r => r.student_id === id)?.submission?.submission_feedback?.[0]
+    return { score: String(old?.score ?? ''), comment: old?.comment ?? '' }
+  }
 
   // After a first score, open the next pupil who has none yet, so grading a
   // whole class is: type, Enter, type, Enter. Re-scoring someone stays put.
@@ -441,7 +447,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                               : String(hasFb?.score ?? '')}
                             onChange={e => setFeedbacks(prev => ({
                               ...prev, [entry.student_id]: { ...getFb(entry.student_id), score: e.target.value } }))}
-                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveFeedback(entry) } }}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (getFb(entry.student_id).score !== '') saveFeedback(entry) } }}
                             enterKeyHint="next"
                             placeholder="0"
                             className="input"
