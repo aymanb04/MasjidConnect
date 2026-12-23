@@ -12,12 +12,26 @@ import { sortClasses, groupClasses } from '@/lib/class-order'
 
 // ─── Status config ────────────────────────────────────────────────────────────
 
-const STATUS_OPTIONS: { value: AttendanceStatus; label: string; color: string; bg: string; icon: typeof CheckCircle2 }[] = [
-  { value: 'present',  label: 'Aanwezig',         color: 'text-green-600',  bg: 'bg-green-50 border-green-200 hover:bg-green-100',  icon: CheckCircle2 },
-  { value: 'absent',   label: 'Afwezig',           color: 'text-red-500',   bg: 'bg-red-50 border-red-200 hover:bg-red-100',        icon: XCircle },
-  { value: 'late',     label: 'Te laat',           color: 'text-amber-500', bg: 'bg-amber-50 border-amber-200 hover:bg-amber-100',  icon: Clock },
-  { value: 'excused',  label: 'Verontschuldigd',   color: 'text-blue-500',  bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100',    icon: FileCheck },
+// `solid`: the chosen status in the one-row switch on the marking screen.
+// `short`: its label on a phone, where four full labels did not fit on one line.
+const STATUS_OPTIONS: { value: AttendanceStatus; label: string; short: string; color: string; bg: string; solid: string; icon: typeof CheckCircle2 }[] = [
+  { value: 'present',  label: 'Aanwezig',         short: 'Aanwezig', color: 'text-green-600',  bg: 'bg-green-50 border-green-200 hover:bg-green-100',  solid: 'bg-green-600 text-white', icon: CheckCircle2 },
+  { value: 'absent',   label: 'Afwezig',           short: 'Afwezig',  color: 'text-red-500',   bg: 'bg-red-50 border-red-200 hover:bg-red-100',        solid: 'bg-red-600 text-white',   icon: XCircle },
+  { value: 'late',     label: 'Te laat',           short: 'Te laat',  color: 'text-amber-500', bg: 'bg-amber-50 border-amber-200 hover:bg-amber-100',  solid: 'bg-amber-500 text-white', icon: Clock },
+  { value: 'excused',  label: 'Verontschuldigd',   short: 'Veront.',  color: 'text-blue-500',  bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100',    solid: 'bg-blue-600 text-white',  icon: FileCheck },
 ]
+
+/**
+ * "Groep 3 Koran" under the heading "Groep 3" → "Koran". Schools choose their own
+ * names, so it compares with the real group name and only cuts at a separator:
+ * "Niveau 10 Koran" in "Niveau 1" and "Arabisch" in "A" stay as they are.
+ */
+function withoutGroup(name: string, group: string): string {
+  if (!group || !name.toLowerCase().startsWith(group.toLowerCase())) return name
+  const rest = name.slice(group.length)
+  if (!/^[\s·:–—-]/.test(rest)) return name
+  return rest.replace(/^[\s·:–—-]+/, '').trim() || name
+}
 
 const STATUS_BADGE: Record<AttendanceStatus, { label: string; color: string }> = {
   present: { label: 'Aanwezig',       color: 'bg-green-100 text-green-700' },
@@ -287,16 +301,19 @@ function ClassListView({
           <div className="card divide-y divide-border overflow-hidden">
         {grp.items.map(cls => {
           const doneToday = doneTodayIds.has(cls.id)
+          const subject = withoutGroup(cls.name, grp.name)
           return (
             <div key={cls.id} className="flex items-center gap-4 p-4 hover:bg-gray-50 transition-colors">
               <div
                 className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-sm flex-shrink-0"
                 style={{ backgroundColor: cls.color }}
               >
-                {cls.name[0]}
+                {subject[0]?.toUpperCase()}
               </div>
+              {/* Wraps instead of "Groep 3 K...": on a phone the subject, the one
+                  part that tells Arabisch from Koran, was what got cut off. */}
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm text-gray-900 truncate">{cls.name}</p>
+                <p className="font-medium text-sm text-gray-900 break-words" title={cls.name}>{subject}</p>
                 {showYear && cls.school_year_name && (
                   <p className="text-xs text-gray-400">{cls.school_year_name}</p>
                 )}
@@ -687,7 +704,9 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
               { label: 'Veront.',        count: excusedCount, color: 'text-blue-500 bg-blue-50'  },
             ].map(s => (
               <div key={s.label} className={`rounded-xl px-2 py-2 text-center ${s.color}`}>
-                <div className="text-xl font-bold">{s.count}</div>
+                {/* Re-mounts when the number changes, so it pops once: the
+                    teacher sees the tap land in the totals. */}
+                <div key={s.count} className="text-xl font-bold tabular-nums motion-safe:animate-count-pop">{s.count}</div>
                 <div className="text-xs font-medium">{s.label}</div>
               </div>
             ))}
@@ -719,20 +738,28 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
                       </span>
                     )}
                   </div>
-                  <div className="flex gap-1.5 flex-wrap">
+                  {/* One row, four equal parts: on a phone the four separate
+                      buttons wrapped, so every pupil took two lines. */}
+                  <div role="radiogroup" aria-label={`Status van ${student.first_name} ${student.last_name}`}
+                    className="grid grid-cols-4 gap-1 rounded-xl bg-gray-100 p-1">
                     {STATUS_OPTIONS.map(opt => {
                       const Icon = opt.icon
                       const active = current === opt.value
                       return (
                         <button
                           key={opt.value}
+                          role="radio"
+                          aria-checked={active}
                           onClick={() => setStatus(student.id, opt.value)}
-                          className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
-                            active ? `${opt.bg} ${opt.color} font-semibold` : 'border-gray-200 text-gray-400 hover:bg-gray-50'
+                          className={`flex min-h-[2.25rem] items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium
+                            transition-[background-color,color,box-shadow,transform] duration-150 motion-safe:active:scale-95
+                            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 ${
+                            active ? `${opt.solid} font-semibold shadow-sm` : 'text-gray-500 hover:bg-white/70 hover:text-gray-700'
                           }`}
                         >
-                          <Icon size={11} />
-                          {opt.label}
+                          <Icon size={12} className="flex-shrink-0" />
+                          <span className="sm:hidden">{opt.short}</span>
+                          <span className="hidden sm:inline">{opt.label}</span>
                         </button>
                       )
                     })}
