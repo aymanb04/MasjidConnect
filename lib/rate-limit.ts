@@ -20,6 +20,8 @@ const LIMITS: Record<string, number> = {
   // a spam run pointless, high enough that a school behind one NAT can retry.
   '/api/contact':          5,
   '/api/tenant/logo':      60,
+  // Opening the school tab, and test mails to the admin's own address.
+  '/api/weekly-mail':      60,
   // Reads only; an admin opens Beheer a few times a day.
   '/api/user/sign-in-status': 120,
   // Each call mails someone; GoTrue also limits mails per address itself.

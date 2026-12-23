@@ -24,6 +24,7 @@ import { ExportUserButton } from '@/components/features/admin/ExportUserButton'
 import { PROFILE_COLUMNS, withContacts } from '@/lib/profile-contacts'
 import { filterUsers, neverSignedIn, loadGroupsByStudent, loadParentContacts, exportRows, toCsv, exportFileName } from '@/lib/user-list'
 import LogoUploader from '@/components/features/admin/LogoUploader'
+import { WeeklyMailCard } from '@/components/features/admin/WeeklyMailCard'
 
 type BeheerTab = 'gebruikers' | 'klassen' | 'uitnodigingen' | 'school'
 const TAB_IDS: BeheerTab[] = ['gebruikers', 'klassen', 'uitnodigingen', 'school']
@@ -585,6 +586,7 @@ export default function BeheerPage() {
               onSaved={next => setSchool(s => s ? { ...s, ...next } : s)} />
           </div>
         )}
+        {activeTab === 'school' && profile.role === 'admin' && <WeeklyMailCard />}
 
         {/* Openstaande uitnodigingen */}
         {activeTab === 'uitnodigingen' && (
