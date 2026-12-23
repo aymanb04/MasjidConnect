@@ -379,7 +379,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     id: 'rapport-bestuur', category: 'Rapport', for: ['admin'],
     title: 'Rapporten maken, publiceren en afdrukken',
     steps: [
-      'Zorg dat alle punten erin staan, ook de examens.',
+      'Rapporten → kies het semester → Nakijken. Je ziet per klas welke examens en beoordelingen nog ontbreken, en of examenpunten meetellen.',
       'Vul bij Rapporten in wanneer semester 2 begint. Elk rapport telt dan alleen huiswerk en toetsen van zijn eigen semester (huiswerk volgens de deadline).',
       'Rapporten → kies het semester → "Genereer voor alle leerlingen zonder rapport".',
       'Bestaan er al rapporten (of kwamen er punten bij), klik dan op "Scores bijwerken".',
