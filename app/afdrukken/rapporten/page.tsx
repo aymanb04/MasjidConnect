@@ -172,7 +172,7 @@ export default function RapportenAfdrukkenPage() {
         }
       `}</style>
 
-      <div className="no-print sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-3 mb-4 flex flex-wrap items-center gap-3">
+      <div className="print-toolbar no-print sticky top-0 z-10 bg-white border-b border-gray-200 mb-4 flex flex-wrap items-center gap-3">
         {/* This page opens in its own tab or, in the installed app, over the app: without a link there was no way back. */}
         <Link href={cards.length === 1 ? `/rapporten/${cards[0].id}` : '/rapporten'} className="btn-secondary text-sm flex items-center gap-1.5">
           <ArrowLeft size={14} /> Terug
