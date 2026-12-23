@@ -46,7 +46,7 @@ export function pairSemesters(s1: SemesterLine[], s2: SemesterLine[]): YearLineD
 
 export async function computeYearLines(studentId: string, yearId: string): Promise<{ level: string; lines: YearLineDraft[] }> {
   const supabase = getSupabase()
-  const { data: cards, error } = await supabase.from('rapport_cards').select('id, semester, status')
+  const { data: cards, error } = await supabase.from('rapport_cards').select('id, semester, status, mode')
     .eq('student_id', studentId).eq('school_year_id', yearId).eq('kind', 'cijfer')
   if (error) throw new Error(`semesterrapporten laden mislukt: ${error.message}`)
   const card = (s: 1 | 2) => (cards ?? []).find(c => c.semester === s)
@@ -73,7 +73,9 @@ export async function computeYearLines(studentId: string, yearId: string): Promi
 
   const of = (s: 1 | 2): SemesterLine[] => (lines ?? []).filter(l => l.rapport_card_id === card(s)?.id).map(l => ({
     class_id: l.class_id, subject: l.subject_snapshot ?? '', group: groupOf.get(l.class_id) ?? '',
-    result: l.result === null ? null : Number(l.result), mark: l.mark,
+    result: l.result === null ? null : Number(l.result),
+    // A mark on a rapport with scores was never printed, so it is not taken over.
+    mark: card(s)?.mode === 'mark' ? l.mark : null,
   }))
   const { level } = await pupilClassesAndLevel(studentId, yearId)
   return { level, lines: pairSemesters(of(1), of(2)) }
@@ -100,4 +102,31 @@ export async function yearWarnings(
     ...(other.length ? [`Er zijn rapporten van semester ${other.join(' en ')} met ${was}, terwijl het eindrapport ${now} toont. ` +
       (mode === 'mark' ? 'Voor dat semester staat er dan geen beoordeling.' : 'Voor dat semester staat er dan een score die de ouders nog niet zagen.')] : []),
   ]
+}
+
+/**
+ * Pupils whose eindrapport no longer matches their semester rapports: one was
+ * corrected after the eindrapport was made, or is not published at the moment.
+ * Reads in blocks, so it also works for a whole school.
+ */
+export async function outdatedYearCards(cards: { id: string; student_id: string }[], yearId: string): Promise<Set<string>> {
+  const supabase = getSupabase()
+  const semesters = await readAll<{ id: string; student_id: string; semester: 1 | 2; status: string; mode: string }>(cards.map(c => c.student_id), (ids, a, b) =>
+    supabase.from('rapport_cards').select('id, student_id, semester, status, mode').in('student_id', ids)
+      .eq('school_year_id', yearId).eq('kind', 'cijfer').order('id').range(a, b))
+  type L = { rapport_card_id: string; result: number | null; mark: string | null; s1_result: number | null; s2_result: number | null; s1_mark: string | null; s2_mark: string | null }
+  const lines = await readAll<L>([...cards, ...semesters].map(c => c.id), (ids, a, b) =>
+    supabase.from('rapport_lines').select('rapport_card_id, result, mark, s1_result, s2_result, s1_mark, s2_mark').in('rapport_card_id', ids).order('id').range(a, b))
+  const byCard = new Map<string, L[]>()
+  for (const l of lines) byCard.set(l.rapport_card_id, [...(byCard.get(l.rapport_card_id) ?? []), l])
+  // The values themselves, not per class: a subject can move to another class.
+  const values = (rows: [number | null, string | null][]) => rows.filter(([r, m]) => r !== null || m)
+    .map(([r, m]) => `${r === null ? '' : Number(r)}/${m ?? ''}`).sort().join(' ')
+  return new Set(cards.filter(card => ([1, 2] as const).some(s => {
+    const sem = semesters.find(x => x.student_id === card.student_id && x.semester === s)
+    if (sem && sem.status !== 'published') return true
+    const now = values((sem ? byCard.get(sem.id) ?? [] : []).map(l => [l.result, sem!.mode === 'mark' ? l.mark : null]))
+    const copy = values((byCard.get(card.id) ?? []).map(l => s === 1 ? [l.s1_result, l.s1_mark] : [l.s2_result, l.s2_mark]))
+    return now !== copy
+  })).map(c => c.student_id))
 }

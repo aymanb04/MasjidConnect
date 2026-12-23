@@ -10,7 +10,7 @@ import type { GradeSource } from '@/lib/grading'
 export interface ReadyInput {
   classes: { id: string; name: string; group: string; teachers: string[] }[]
   pupils: { class_id: string; student_id: string }[]
-  categories: { id: string; class_id: string; name: string; source: GradeSource }[]
+  categories: { id: string; class_id: string; name: string; source: GradeSource; weight: number }[]
   exams: { class_id: string; student_id: string }[]            // of this semester
   manual: { category_id: string; student_id: string }[]        // of this semester
 }
@@ -29,7 +29,8 @@ export function classesToCheck(d: ReadyInput): ClassToCheck[] {
   const manual = new Set(d.manual.map(m => key(m.category_id, m.student_id)))
   return d.classes.map(c => {
     const pupils = Array.from(new Set(d.pupils.filter(p => p.class_id === c.id).map(p => p.student_id)))
-    const cats = d.categories.filter(k => k.class_id === c.id)
+    // A part of 0% is left out of every rapport, so it neither counts nor is missing.
+    const cats = d.categories.filter(k => k.class_id === c.id && Number(k.weight) > 0)
     const hasExam = cats.some(k => k.source === 'examen')
     const missing = cats.flatMap(k => {
       if (k.source !== 'examen' && k.source !== 'handmatig') return []
@@ -52,7 +53,7 @@ export async function loadClassesToCheck(tenantId: string, yearId: string, semes
     readAll<{ class_id: string; teacher_id: string }>(ids, (c, a, b) => supabase.from('class_teachers')
       .select('class_id, teacher_id').in('class_id', c).order('id').range(a, b)),
     readAll<ReadyInput['categories'][number]>(ids, (c, a, b) => supabase.from('grade_categories')
-      .select('id, class_id, name, source').in('class_id', c).order('sort_order').order('id').range(a, b)),
+      .select('id, class_id, name, source, weight').in('class_id', c).order('sort_order').order('id').range(a, b)),
     readAll<{ class_id: string; student_id: string }>(ids, (c, a, b) => supabase.from('exam_scores')
       .select('class_id, student_id').in('class_id', c).eq('semester', semester).order('id').range(a, b)),
   ])

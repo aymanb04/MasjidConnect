@@ -11,6 +11,7 @@ import RapportDocument from '@/components/features/rapport/RapportDocument'
 import { ScrollX } from '@/components/ui/ScrollX'
 import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw, CircleCheck } from 'lucide-react'
 import { recalculateCard, findMissingParts, type MissingParts } from '@/lib/rapport'
+import { outdatedYearCards } from '@/lib/rapport-year'
 import { MARKS, markLabel, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { loadGoals, loadGoalMarks, goalLineProblem, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
 import { confirmSeen, seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
@@ -247,9 +248,35 @@ export default function RapportCardPage() {
     setSeenBusy(false)
   }
 
+  // What families will see is what is stored, not what is on this screen.
+  async function notPublishable(): Promise<string | null> {
+    const { data, error } = await getSupabase().from('rapport_lines').select('id, result, mark, comment').eq('rapport_card_id', card!.id)
+    if (error) { console.error(error); return 'Publiceren mislukt: kon het rapport niet nakijken. Probeer het opnieuw.' }
+    const stored = new Map((data ?? []).map(l => [l.id, l]))
+    const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
+    const same = stored.size === lines.length && lines.every(l => {
+      const s = stored.get(l.id)
+      return !!s && num(s.result) === num(l.result) && (s.mark ?? null) === (l.mark ?? null) && (s.comment ?? '') === (l.comment ?? '')
+    })
+    return same ? null : 'Nog niet gepubliceerd: op dit scherm staan wijzigingen die nog niet opgeslagen zijn. Klik eerst op Opslaan.'
+  }
+
   async function togglePublish() {
     if (!card) return
     const next = card.status === 'draft' ? 'published' : 'draft'
+    if (next === 'published') {
+      setSaveMsg(null); setPublishing(true)
+      const why = await notPublishable()
+      setPublishing(false)
+      if (why) { setSaveMsg({ kind: 'err', text: why }); return }
+      if (eind) {
+        let outdated: boolean | null = null
+        try { outdated = (await outdatedYearCards([card], card.school_year_id)).size > 0 } catch (e) { console.error(e) }
+        if (outdated !== false && !await ask(outdated
+          ? 'Dit eindrapport klopt niet meer met de rapporten van semester 1 en 2: een ervan is veranderd of staat terug op concept. Klik eerst op "Semesters overnemen".\n\nToch publiceren?'
+          : 'Kon niet nakijken of dit eindrapport nog klopt met semester 1 en 2. Toch publiceren?')) return
+      }
+    }
     // Publishing is when the family sees it: say what is still empty or incomplete.
     if (next === 'published' && doelen) {
       const problems = lines.map(l => ({ l, why: doelenProblem(l) })).filter(p => p.why)
