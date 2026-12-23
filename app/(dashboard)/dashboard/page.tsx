@@ -9,6 +9,7 @@ import { BookOpen, FileText, GraduationCap, Users, Clock, CheckCircle2, AlertCir
 import Link from 'next/link'
 import { AnnouncementsCard } from '@/components/features/announcements/AnnouncementsCard'
 import { AttendanceAlertsCard } from '@/components/features/attendance/AttendanceAlertsCard'
+import { MyLessonsCard } from '@/components/features/attendance/MyLessonsCard'
 import { StudentNotesCard } from '@/components/features/notes/StudentNotesCard'
 import { RecentNotesCard } from '@/components/features/notes/RecentNotesCard'
 import { WeekSummaryCard } from '@/components/features/weekly/WeekSummaryCard'
@@ -25,6 +26,7 @@ export default function DashboardPage() {
   const [data, setData] = useState<any>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
+  const [hasTimetable, setHasTimetable] = useState(true)
 
   useEffect(() => {
     if (!profile) return
@@ -171,6 +173,7 @@ export default function DashboardPage() {
           <h1 className="page-title">Salam {profile?.first_name} 👋</h1>
           <p className="page-subtitle">Overzicht van uw klassen</p>
         </div>
+        <MyLessonsCard teacherId={profile!.id} onTimetable={setHasTimetable} />
         <AnnouncementsCard profile={profile!} />
         <AttendanceAlertsCard profile={profile!} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
@@ -178,7 +181,8 @@ export default function DashboardPage() {
           <Link href="/huiswerk" className="stat-card hover:border-primary-200 transition-colors"><div className="stat-icon bg-blue-50"><FileText className="text-blue-600" size={22}/></div><div><div className="text-2xl font-semibold text-gray-900">{assignmentCount ?? 0}</div><div className="text-sm text-gray-500">Opdrachten aangemaakt</div></div></Link>
           <Link href="/huiswerk" className="stat-card hover:border-primary-200 transition-colors"><div className="stat-icon bg-amber-50"><AlertCircle className="text-amber-600" size={22}/></div><div><div className="text-2xl font-semibold text-gray-900">{submissionCount ?? 0}</div><div className="text-sm text-gray-500">Te beoordelen taken</div></div></Link>
         </div>
-        <div className="card p-6">
+        {/* Without lesson times MyLessonsCard already lists the classes. */}
+        {hasTimetable && <div className="card p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold text-gray-900">Mijn klassen</h2>
             <Link href="/klassen" className="text-sm text-primary-600 font-medium">Alles zien →</Link>
@@ -191,7 +195,7 @@ export default function DashboardPage() {
               </Link>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     )
   }

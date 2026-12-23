@@ -195,7 +195,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     id: 'aanwezigheid', category: 'Aanwezigheid', for: ['teacher', 'admin'],
     title: 'Aanwezigheid opnemen',
     steps: [
-      'Ga naar Aanwezigheid en klik bij de klas op Markeren.',
+      'Ga naar Aanwezigheid en klik bij de klas op Markeren. Ben je leerkracht, dan kan het ook met één klik op je Dashboard: zie "Mijn lessen op je dashboard".',
       'Kijk de Datum na. Standaard is het vandaag.',
       'Iedereen staat op Aanwezig. Zet wie er niet is op Afwezig, Te laat of Verontschuldigd.',
       'Geef je deze groep vandaag nog een vak? Vink dat vak aan onder "ook een ander vak": dan neem je alles in één keer op.',
@@ -210,8 +210,23 @@ export const HELP_ARTICLES: HelpArticle[] = [
     lukt: [
       'Iets verkeerd ingevuld? Klik opnieuw op Markeren en kies dezelfde datum: je ziet wat je toen invulde en kan het aanpassen.',
       'Een les vergeten? Kies bij Markeren de datum van die les.',
+      'Pagina gesloten voor je opsloeg? Open de klas opnieuw op hetzelfde toestel: wat je aanduidde, staat er nog 2 dagen. Klik daarna op opslaan. Meld je je af, dan is het weg.',
     ],
-    keywords: 'afwezig aanwezig te laat verontschuldigd markeren register',
+    keywords: 'afwezig aanwezig te laat verontschuldigd markeren register niet opgeslagen kwijt',
+  },
+  {
+    id: 'mijn-lessen', category: 'Aanwezigheid', for: ['teacher'],
+    title: 'Mijn lessen op je dashboard',
+    intro: 'Bovenaan je Dashboard staat de les die nu bezig is, of je volgende les.',
+    steps: [
+      'Klik op Aanwezigheid opnemen: de juiste klas en datum staan meteen open.',
+      'Je andere lessen van die dag staan eronder. Klik daar op Opnemen. Bij Opgenomen is het al gebeurd.',
+    ],
+    letOp: [
+      'Heeft de school geen lesmomenten ingevuld, dan zie je je klassen, met dezelfde knop voor vandaag.',
+      'Op een dag met "Geen les" in de agenda zie je de eerstvolgende les.',
+    ],
+    keywords: 'les nu volgende les vandaag rooster dashboard snel',
   },
   {
     id: 'aanwezigheid-overzicht', category: 'Aanwezigheid', for: ['teacher', 'admin'],
@@ -683,7 +698,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     letOp: [
       'Iedereen ziet de lessen bovenaan in de Agenda.',
-      'De lesmomenten bepalen ook de melding "lessen zonder aanwezigheid" op het dashboard.',
+      'De lesmomenten bepalen ook de melding "lessen zonder aanwezigheid" op het dashboard, en wat een leerkracht ziet bij Mijn lessen.',
     ],
     keywords: 'rooster uurrooster lessen uur lokaal lesmoment',
   },

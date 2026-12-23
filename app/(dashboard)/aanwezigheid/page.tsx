@@ -1,7 +1,8 @@
 'use client'
 
 import { toast } from '@/lib/toast'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
@@ -9,7 +10,9 @@ import { format } from 'date-fns'
 import { nl } from 'date-fns/locale'
 import { CheckCircle2, XCircle, Clock, FileCheck, ArrowLeft, Loader2, Users, ChevronRight, AlertTriangle, X } from 'lucide-react'
 import type { AttendanceStatus } from '@/lib/types'
-import { sortClasses, groupClasses } from '@/lib/class-order'
+import { sortClasses, groupClasses, withoutGroup } from '@/lib/class-order'
+import { ask } from '@/lib/ask'
+import { draftsOf, dropDraft, findDraft, savedState, saveDraft } from '@/lib/attendance-draft'
 
 // ─── Status config ────────────────────────────────────────────────────────────
 
@@ -21,18 +24,6 @@ const STATUS_OPTIONS: { value: AttendanceStatus; label: string; short: string; c
   { value: 'late',     label: 'Te laat',           short: 'Te laat',  color: 'text-amber-500', bg: 'bg-amber-50 border-amber-200 hover:bg-amber-100',  solid: 'bg-amber-500 text-white', icon: Clock },
   { value: 'excused',  label: 'Verontschuldigd',   short: 'Veront.',  color: 'text-blue-500',  bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100',    solid: 'bg-blue-600 text-white',  icon: FileCheck },
 ]
-
-/**
- * "Groep 3 Koran" under the heading "Groep 3" → "Koran". Schools choose their own
- * names, so it compares with the real group name and only cuts at a separator:
- * "Niveau 10 Koran" in "Niveau 1" and "Arabisch" in "A" stay as they are.
- */
-function withoutGroup(name: string, group: string): string {
-  if (!group || !name.toLowerCase().startsWith(group.toLowerCase())) return name
-  const rest = name.slice(group.length)
-  if (!/^[\s·:–—-]/.test(rest)) return name
-  return rest.replace(/^[\s·:–—-]+/, '').trim() || name
-}
 
 const STATUS_BADGE: Record<AttendanceStatus, { label: string; color: string }> = {
   present: { label: 'Aanwezig',       color: 'bg-green-100 text-green-700' },
@@ -78,10 +69,25 @@ interface RecordItem {
 
 type View =
   | { type: 'classes' }
-  | { type: 'mark';    cls: ClassItem }
+  | { type: 'mark';    cls: ClassItem; date?: string; fromLink?: boolean }
   | { type: 'history'; cls: ClassItem }
   | { type: 'session'; cls: ClassItem; session: SessionItem }
   | { type: 'my_records' }
+
+/** ?klas=…&datum=… (the button on the teacher's dashboard). The class must be one
+ *  this person may mark, so it is looked up in their own list; a date that is no
+ *  date, or still to come, becomes today. */
+function markFromUrl(classes: ClassItem[], role: string): View | null {
+  const params = new URLSearchParams(window.location.search)
+  const id = params.get('klas')
+  if (!id || !['teacher', 'admin', 'super_admin'].includes(role)) return null
+  const cls = classes.find(c => c.id === id)
+  if (!cls) { toast('Deze klas staat niet in je lijst.', 'info'); return null }
+  const day = params.get('datum') ?? ''
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00`) : null
+  const valid = d && !isNaN(d.getTime()) && format(d, 'yyyy-MM-dd') === day && day <= format(new Date(), 'yyyy-MM-dd')
+  return { type: 'mark', cls, date: valid ? day : undefined, fromLink: true }
+}
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
@@ -91,11 +97,23 @@ export default function AanwezigheidPage() {
   const [classes, setClasses] = useState<ClassItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadErr, setLoadErr] = useState<unknown>(null)
+  const linkUsed = useRef(false)
+  const router = useRouter()
 
+  // Per person, not per profile object: that is a new one at every token refresh,
+  // and reloading then closed the register somebody was filling in.
   useEffect(() => {
     if (profile) loadClasses()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on the listed deps; the loader is not memoised
-  }, [profile])
+  }, [profile?.id])
+
+  function showClasses(list: ClassItem[]) {
+    setClasses(list)
+    if (linkUsed.current) return
+    linkUsed.current = true
+    const linked = markFromUrl(list, profile!.role)
+    if (linked) setView(linked)
+  }
 
   async function loadClasses() {
     setLoading(true)
@@ -108,7 +126,7 @@ export default function AanwezigheidPage() {
         .select('classes(id, name, color, groups(name), school_years(name))')
         .eq('student_id', profile!.id)
       if (error) { console.error(error); setLoadErr(error); setLoading(false); return }
-      setClasses(
+      showClasses(
         (data ?? []).map((r: any) => ({
           id: r.classes.id, name: r.classes.name, color: r.classes.color,
           group_name: r.classes.groups?.name, school_year_name: r.classes.school_years?.name,
@@ -120,7 +138,7 @@ export default function AanwezigheidPage() {
         .select('classes(id, name, color, created_at, group_id, groups(name, created_at), school_years(name))')
         .eq('teacher_id', profile!.id)
       if (error) { console.error(error); setLoadErr(error); setLoading(false); return }
-      setClasses(sortClasses(
+      showClasses(sortClasses(
         (data ?? []).map((r: any) => ({
           id: r.classes.id, name: r.classes.name, color: r.classes.color,
           created_at: r.classes.created_at, group_id: r.classes.group_id,
@@ -136,7 +154,7 @@ export default function AanwezigheidPage() {
         .eq('tenant_id', profile!.tenant_id)
         .eq('is_archived', false)
       if (error) { console.error(error); setLoadErr(error); setLoading(false); return }
-      setClasses(sortClasses(
+      showClasses(sortClasses(
         (data ?? []).map((c: any) => ({
           id: c.id, name: c.name, color: c.color, created_at: c.created_at, group_id: c.group_id,
           group_name: c.groups?.name, group_created_at: c.groups?.created_at,
@@ -176,7 +194,7 @@ export default function AanwezigheidPage() {
         <ClassListView
           classes={classes}
           profile={profile!}
-          onSelectForMarking={cls  => setView({ type: 'mark',    cls })}
+          onSelectForMarking={(cls, date) => setView({ type: 'mark', cls, date })}
           onSelectForHistory={cls  => setView({ type: 'history', cls })}
           onSelectMyRecords={()    => setView({ type: 'my_records' })}
         />
@@ -190,7 +208,9 @@ export default function AanwezigheidPage() {
           // teacher only their own (the list is already theirs), for an admin all.
           siblings={classes.filter(c => c.group_id && c.group_id === view.cls.group_id && c.id !== view.cls.id)}
           profile={profile!}
-          onBack={() => setView({ type: 'classes' })}
+          startDate={view.date}
+          // Back to where they came from: the dashboard shows the next lesson.
+          onBack={() => view.fromLink ? router.push('/dashboard') : setView({ type: 'classes' })}
         />
       )}
 
@@ -232,7 +252,7 @@ function ClassListView({
 }: {
   classes: ClassItem[]
   profile: any
-  onSelectForMarking: (c: ClassItem) => void
+  onSelectForMarking: (c: ClassItem, date?: string) => void
   onSelectForHistory: (c: ClassItem) => void
   onSelectMyRecords: () => void
 }) {
@@ -242,6 +262,8 @@ function ClassListView({
 
   // Track which classes already have a session today
   const [doneTodayIds, setDoneTodayIds] = useState<Set<string>>(new Set())
+  // Marks that were tapped but never saved: without a word here nobody finds them back.
+  const [drafts] = useState(() => canMark ? draftsOf(profile.id) : [])
 
   useEffect(() => {
     if (!canMark || classes.length === 0) return
@@ -303,6 +325,7 @@ function ClassListView({
         {grp.items.map(cls => {
           const doneToday = doneTodayIds.has(cls.id)
           const subject = withoutGroup(cls.name, grp.name)
+          const draft = drafts.find(d => d.classIds.includes(cls.id))
           return (
             <div key={cls.id} className="flex items-center gap-4 p-4 hover:bg-gray-50 transition-colors">
               <div
@@ -317,6 +340,11 @@ function ClassListView({
                 <p className="font-medium text-sm text-gray-900 break-words" title={cls.name}>{subject}</p>
                 {showYear && cls.school_year_name && (
                   <p className="text-xs text-gray-400">{cls.school_year_name}</p>
+                )}
+                {draft && (
+                  <button onClick={() => onSelectForMarking(cls, draft.date)} className="text-xs text-amber-700 underline text-left">
+                    Nog niet opgeslagen{draft.date === today ? '' : ` (${format(new Date(draft.date), 'EEEEEE d MMM', { locale: nl })})`}
+                  </button>
                 )}
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
@@ -379,13 +407,13 @@ function readGroupChoice(userId: string, groupId: string | null | undefined, sib
   } catch { return [] }
 }
 
-function MarkAttendanceView({ cls, siblings, profile, onBack }: {
-  cls: ClassItem; siblings: ClassItem[]; profile: any; onBack: () => void
+function MarkAttendanceView({ cls, siblings, profile, startDate, onBack }: {
+  cls: ClassItem; siblings: ClassItem[]; profile: any; startDate?: string; onBack: () => void
 }) {
   const today = format(new Date(), 'yyyy-MM-dd')
 
-  const [date,      setDate]      = useState(today) // selectable: retroactive entry allowed, future blocked
-  const [alsoIds,   setAlsoIds]   = useState<string[]>(() => readGroupChoice(profile.id, cls.group_id, siblings.map(s => s.id)))
+  const [date,      setDate]      = useState(startDate ?? today) // selectable: retroactive entry allowed, future blocked
+  const [alsoIds,   setAlsoIds]   = useState<string[]>(() => draftSiblings(startDate ?? today) ?? readGroupChoice(profile.id, cls.group_id, siblings.map(s => s.id)))
   const [students,  setStudents]  = useState<StudentItem[]>([])
   const [enrolment, setEnrolment] = useState<Record<string, string[]>>({})  // student → class ids (of the active ones)
   const [statuses,  setStatuses]  = useState<Record<string, AttendanceStatus>>({})
@@ -397,6 +425,12 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
   const [done,      setDone]      = useState(false)
   const [prevAbsent,    setPrevAbsent]    = useState<{ date: string; names: string[] } | null>(null)
   const [prevDismissed, setPrevDismissed] = useState(false)
+  // Unsaved marks: 'restored' = put back from this browser, 'replaced' = somebody saved since, so not used.
+  const [draftNote, setDraftNote] = useState<{ kind: 'restored' | 'replaced'; at: number } | null>(null)
+  const baseline = useRef<Record<string, AttendanceStatus>>({})  // the statuses before any tap
+  const base     = useRef<Record<string, string>>({})            // class → what was saved when this screen loaded
+  const toggled  = useRef(false)
+  const loadRun  = useRef(0)
 
   const active   = [cls, ...siblings.filter(s => alsoIds.includes(s.id))]
   const activeKey = active.map(c => c.id).join(',')
@@ -419,6 +453,9 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
   async function loadData() {
     setLoadErr(null)
     const ids = active.map(c => c.id)
+    const justToggled = toggled.current
+    toggled.current = false
+    const run = ++loadRun.current
 
     // Sessions already taken on the selected date, for every active class
     const { data: sessRows, error: sessErr } = await supabase
@@ -487,6 +524,9 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
       setPrevAbsent(null)
     }
 
+    // A newer load (other date, other classes) is on its way: its marks, not these.
+    if (run !== loadRun.current) return
+
     // Start from what was saved: this class first, then a ticked class; else present.
     const init: Record<string, AttendanceStatus> = {}
     const diff = new Set<string>()
@@ -496,19 +536,65 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
       if (new Set(saved).size > 1) diff.add(s.id)
     }
 
+    baseline.current = init
+    base.current = Object.fromEntries(ids.map(c => [c, savedState(c in sessMap, recsByClass[c])]))
+    setDraftNote(null)
+    let start = init
+    const draft = findDraft(profile.id, date, cls.id)
+    if (draft) {
+      const changed = Object.entries(draft.marks).filter(([id, s]) => id in init && init[id] !== s)
+      // What is saved counts. A draft only comes back on top of exactly the
+      // attendance it was made on; if somebody saved in between, it is dropped.
+      const replaced = ids.some(c => c in draft.base && draft.base[c] !== base.current[c])
+      if (replaced || !changed.length) {
+        dropDraft(profile.id, date, cls.id)
+        if (changed.length) setDraftNote({ kind: 'replaced', at: draft.at })
+      } else {
+        start = { ...init, ...Object.fromEntries(changed) }
+        keepDraft(start, draft.at)   // again, for the classes that are ticked now
+        if (!justToggled) setDraftNote({ kind: 'restored', at: draft.at })
+      }
+    }
+
     setSessionOf(sessMap)
     setStudents(studs)
     setEnrolment(enrol)
     setDiffers(diff)
-    setStatuses(init)
+    setStatuses(start)
     setLoading(false)
   }
 
+  /** The other classes ticked in an unsaved draft of that day, if there is one. */
+  function draftSiblings(day: string): string[] | undefined {
+    return findDraft(profile.id, day, cls.id)?.classIds.filter(id => siblings.some(s => s.id === id))
+  }
+
+  function keepDraft(now: Record<string, AttendanceStatus>, at = Date.now()) {
+    const marks = Object.fromEntries(Object.entries(now).filter(([id, s]) => baseline.current[id] !== s))
+    saveDraft(profile.id, cls.id, { date, classIds: active.map(c => c.id), at, marks, base: base.current })
+  }
+
+  async function discardDraft() {
+    if (!await ask('De niet-opgeslagen aanduidingen verwijderen?')) return
+    dropDraft(profile.id, date, cls.id)
+    setStatuses(baseline.current)
+    setDraftNote(null)
+  }
+
   function setStatus(studentId: string, status: AttendanceStatus) {
-    setStatuses(prev => ({ ...prev, [studentId]: status }))
+    const next = { ...statuses, [studentId]: status }
+    setStatuses(next)
+    keepDraft(next)
+  }
+
+  function changeDate(day: string) {
+    const ids = draftSiblings(day)
+    if (ids) setAlsoIds(ids)
+    setDate(day)
   }
 
   function toggleAlso(id: string) {
+    toggled.current = true
     setAlsoIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   }
 
@@ -526,6 +612,7 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
     setSaving(true)
     const saved: string[] = []
     const failed: string[] = []
+    const taken: string[] = []
     // One class at a time, each with only its own pupils. A class without
     // pupils is skipped for the same reason as above.
     for (const c of active) {
@@ -540,6 +627,9 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
             .insert({ class_id: c.id, teacher_id: profile.id, session_date: date })
             .select('id')
             .single()
+          // One list per class per day. It exists already, and a teacher only
+          // sees the lists they took themselves, so the screen could not show it before.
+          if (error?.code === '23505') { taken.push(c.name); continue }
           if (error) throw new Error(error.message)
           sessionId = sess.id
           setSessionOf(prev => ({ ...prev, [c.id]: sess.id }))
@@ -550,13 +640,24 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
                   { onConflict: 'session_id,student_id' })
         if (recErr) throw new Error(recErr.message)
         saved.push(c.name)
+        base.current[c.id] = savedState(true, Object.fromEntries(mine.map(s => [s.id, statuses[s.id] ?? 'present'])))
       } catch (err: any) {
         failed.push(`${c.name}: ${err.message}`)
       }
     }
     setSaving(false)
 
+    if (taken.length) {
+      toast((saved.length ? `Opgeslagen voor ${saved.join(', ')}.\n` : '') +
+            (failed.length ? `Niet opgeslagen:\n${failed.join('\n')}\n` : '') +
+            `Niet opgeslagen voor ${taken.join(', ')}: de aanwezigheid van die dag is al opgenomen, door iemand anders of op een ander toestel. ` +
+            'Er is niets overschreven. Open de klas opnieuw; zie je ze daar niet, vraag het dan aan het bestuur.')
+      if (failed.length) keepDraft(statuses)
+      else dropDraft(profile.id, date, cls.id)
+      return
+    }
     if (failed.length) {
+      keepDraft(statuses)
       // Pressing save again is safe: sessions found or made above are reused
       // and the records are upserted.
       toast((saved.length ? `Opgeslagen voor ${saved.join(', ')}.\n` : '') +
@@ -566,6 +667,7 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
     if (cls.group_id && siblings.length) {
       try { window.localStorage.setItem(groupChoiceKey(profile.id, cls.group_id), JSON.stringify(alsoIds)) } catch {}
     }
+    dropDraft(profile.id, date, cls.id)
     setDone(true)
     setTimeout(onBack, 1500)
   }
@@ -613,12 +715,12 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
           type="date"
           value={date}
           max={today}
-          onChange={e => { if (e.target.value && e.target.value <= today) setDate(e.target.value) }}
+          onChange={e => { if (e.target.value && e.target.value <= today) changeDate(e.target.value) }}
           className="text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-200"
         />
         {date !== today && (
           <button
-            onClick={() => setDate(today)}
+            onClick={() => changeDate(today)}
             className="text-xs text-primary-600 hover:text-primary-700 font-medium"
           >
             Vandaag
@@ -676,6 +778,25 @@ function MarkAttendanceView({ cls, siblings, profile, onBack }: {
         </div>
       ) : (
         <>
+          {draftNote && (
+            <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3.5 mb-4 text-sm text-blue-900">
+              {draftNote.kind === 'restored' ? (
+                <>
+                  <p>
+                    <b className="font-medium">Nog niet opgeslagen.</b> Wat je {format(draftNote.at, "EEEE 'om' HH:mm", { locale: nl })} aanduidde, staat er weer.
+                    Kijk het na en klik onderaan op opslaan.
+                  </p>
+                  <button onClick={discardDraft} className="mt-1.5 font-medium underline">Aanduidingen verwijderen</button>
+                </>
+              ) : (
+                <p>
+                  <b className="font-medium">Er is intussen aanwezigheid opgeslagen.</b> Je ziet wat er opgeslagen is.
+                  Wat je {format(draftNote.at, "EEEE 'om' HH:mm", { locale: nl })} aanduidde zonder op te slaan, is niet gebruikt.
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Last-session absentees (feedback: popup of who was absent last week) */}
           {prevAbsent && !prevDismissed && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 mb-4 flex items-start gap-2.5">
