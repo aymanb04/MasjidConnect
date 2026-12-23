@@ -9,6 +9,9 @@
 -- teachers of the class and admin. A turn is not edited but deleted and entered
 -- again, so there is no UPDATE policy.
 --
+-- RUN THIS BEFORE THE APP VERSION THAT USES IT IS LIVE: without the column and
+-- the table, editing a class, the jaarovergang, exports and erasure fail.
+--
 -- Needs 46 and 48. Additive, idempotent. RUN IN: Supabase SQL editor.
 -- Undo: 64_rollback.sql.
 

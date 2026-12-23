@@ -56,7 +56,7 @@ export function TurnDialog({ name, turns, canEdit, onSave, onDelete, onClose }: 
       <div className="w-full sm:max-w-md max-h-full overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 id="turn-title" className="font-semibold text-gray-900 break-words min-w-0">{name}</h2>
-          <button onClick={onClose} className="p-2 -m-1 text-gray-400 hover:text-gray-600" aria-label="Sluiten"><X size={18} /></button>
+          <button onClick={onClose} disabled={busy} className="p-2 -m-1 text-gray-400 hover:text-gray-600" aria-label="Sluiten"><X size={18} /></button>
         </div>
 
         {canEdit && (

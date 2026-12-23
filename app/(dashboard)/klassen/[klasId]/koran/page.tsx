@@ -150,7 +150,7 @@ export default function KoranPage() {
             if (error || !data) { console.error('[koran] save', error); return 'Opslaan mislukt. Probeer het opnieuw.' }
             setTurns(ts => [...ts, data as KoranTurn])
             setSaved(`Beurt van ${current.name} opgeslagen: ${passage(data as KoranTurn)}.`)
-            setOpen(null)
+            setOpen(o => o === current.id ? null : o)
             return null
           }}
           onDelete={async id => {
