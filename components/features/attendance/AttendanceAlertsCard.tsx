@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
+import { inActiveYear } from '@/lib/utils'
 import { format, parseISO, subDays } from 'date-fns'
 import { nl } from 'date-fns/locale'
 import Link from 'next/link'
@@ -57,11 +58,12 @@ export function AttendanceAlertsCard({ profile }: { profile: any }) {
     }
     if (classIds.length === 0) { setLoaded(true); return }
 
-    const { data: classRows, error: classRowsErr } = await supabase
+    const { data: allRows, error: classRowsErr } = await supabase
       .from('classes')
-      .select('id, name, group_id')
+      .select('id, name, group_id, school_years(is_active)')
       .in('id', classIds)
       .eq('is_archived', false)
+    const classRows = (allRows ?? []).filter(inActiveYear)
     if (classRowsErr) { console.error(classRowsErr); setLoaded(true); return }   // hide the card: half the data raises false alarms
     const classNames = Object.fromEntries((classRows ?? []).map((c: any) => [c.id, c.name]))
     classIds = (classRows ?? []).map((c: any) => c.id)

@@ -800,7 +800,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Het nieuwe schooljaar wordt actief, het oude inactief.',
     ],
     letOp: [
-      'De lesuren en de puntenverdeling gaan niet mee. Vul die daarna per klas opnieuw in.',
+      'De leerkrachten, de lesuren en de puntenverdeling gaan mee. Huiswerk, punten en lesdoelen niet.',
       'Rapporten horen bij het actieve schooljaar. Doe de jaarovergang pas als de rapporten klaar zijn.',
       'Archiveer wie niet terugkomt.',
     ],

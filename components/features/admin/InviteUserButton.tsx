@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { Plus, X, Loader2, Mail, Users } from 'lucide-react'
 import { similarPeople, type NamedPerson } from '@/lib/similar-names'
-import { getRoleBadge } from '@/lib/utils'
+import { getRoleBadge, inActiveYear } from '@/lib/utils'
 import { useScrollLock } from '@/lib/hooks/useScrollLock'
 
 interface Props {
@@ -46,11 +46,11 @@ export function InviteUserButton({ tenantId, onInvited }: Props) {
     const tid = form.tenant_id
     if (!open || !tid) { setGroups([]); setClasses([]); return }
 
-    supabase.from('groups').select('id, name').eq('tenant_id', tid).order('name')
-      .then(({ data }) => setGroups(data ?? []))
+    supabase.from('groups').select('id, name, school_years(is_active)').eq('tenant_id', tid).order('name')
+      .then(({ data, error }) => { if (error) console.error(error); setGroups((data ?? []).filter(inActiveYear)) })
 
-    supabase.from('classes').select('id, name, groups(name)').eq('tenant_id', tid).eq('is_archived', false).order('name')
-      .then(({ data }) => setClasses(data ?? []))
+    supabase.from('classes').select('id, name, groups(name), school_years(is_active)').eq('tenant_id', tid).eq('is_archived', false).order('name')
+      .then(({ data, error }) => { if (error) console.error(error); setClasses((data ?? []).filter(inActiveYear)) })
   }, [open, form.tenant_id])
 
   // Everyone of the school, archived too (an old account can be reactivated

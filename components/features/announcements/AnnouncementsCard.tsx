@@ -4,7 +4,7 @@ import { toast } from '@/lib/toast'
 import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
-import { formatRelative, classLabel, byClassLabel } from '@/lib/utils'
+import { formatRelative, classLabel, byClassLabel, inActiveYear } from '@/lib/utils'
 import type { Profile, Announcement } from '@/lib/types'
 import { Megaphone, Plus, X, Loader2, School, Trash2, Tag, Users } from 'lucide-react'
 
@@ -76,34 +76,34 @@ export function AnnouncementsCard({ profile }: { profile: Profile }) {
     if (profile.role === 'student') {
       const { data, error } = await supabase
         .from('class_students')
-        .select('classes(id, name, color)')
+        .select('classes(id, name, color, school_years(is_active))')
         .eq('student_id', profile.id)
       if (error) console.error(error)   // only the class filter / form picker
       setMyClasses(
         (data ?? [])
           .map((r: any) => r.classes)
-          .filter(Boolean) as ClassOption[]
+          .filter(Boolean).filter(inActiveYear) as ClassOption[]
       )
     } else if (profile.role === 'teacher') {
       const { data, error } = await supabase
         .from('class_teachers')
-        .select('classes(id, name, color, groups(name))')
+        .select('classes(id, name, color, groups(name), school_years(is_active))')
         .eq('teacher_id', profile.id)
       if (error) console.error(error)   // only the class filter / form picker
       setMyClasses(
         (data ?? [])
           .map((r: any) => r.classes)
-          .filter(Boolean) as ClassOption[]
+          .filter(Boolean).filter(inActiveYear) as ClassOption[]
       )
     } else {
       // admin / super_admin — all classes + groups in their tenant
       const [{ data: cls, error: clsErr }, { data: grps, error: grpsErr }] = await Promise.all([
-        supabase.from('classes').select('id, name, color, groups(name)').eq('tenant_id', profile.tenant_id).eq('is_archived', false).order('name'),
-        supabase.from('groups').select('id, name').eq('tenant_id', profile.tenant_id).order('name'),
+        supabase.from('classes').select('id, name, color, groups(name), school_years(is_active)').eq('tenant_id', profile.tenant_id).eq('is_archived', false).order('name'),
+        supabase.from('groups').select('id, name, school_years(is_active)').eq('tenant_id', profile.tenant_id).order('name'),
       ])
       if (clsErr || grpsErr) console.error(clsErr || grpsErr)   // only the pickers
-      setMyClasses((cls ?? []) as ClassOption[])
-      setMyGroups((grps ?? []) as GroupOption[])
+      setMyClasses((cls ?? []).filter(inActiveYear) as ClassOption[])
+      setMyGroups((grps ?? []).filter(inActiveYear) as GroupOption[])
     }
   }
 

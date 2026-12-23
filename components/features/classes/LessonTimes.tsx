@@ -10,6 +10,7 @@ import { ask } from '@/lib/ask'
 
 import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
+import { inActiveYear } from '@/lib/utils'
 import { Clock, Plus, X, Loader2 } from 'lucide-react'
 
 export const DAYS = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag']
@@ -151,9 +152,10 @@ export function LessonsOverview({ profile }: { profile: { id: string; role: stri
         if (!classIds.length) { setRows([]); return }
       } else if (!profile.tenant_id) { setRows([]); return }
 
-      let cq = supabase.from('classes').select('id, name, group_id').eq('is_archived', false)
+      let cq = supabase.from('classes').select('id, name, group_id, school_years(is_active)').eq('is_archived', false)
       cq = classIds ? cq.in('id', classIds) : cq.eq('tenant_id', profile.tenant_id!)
-      const { data: classes, error: cErr } = await cq
+      const { data: found, error: cErr } = await cq
+      const classes = (found ?? []).filter(inActiveYear)
       if (cErr) { console.error(cErr); setRows([]); return }
       const ids = (classes ?? []).map((c: any) => c.id)
       if (!ids.length) { setRows([]); return }
