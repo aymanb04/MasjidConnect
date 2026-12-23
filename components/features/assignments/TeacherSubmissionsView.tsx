@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
-import { CheckCircle2, Download, MessageSquare, Star, ChevronDown, ChevronUp, Loader2, ListChecks, Pencil } from 'lucide-react'
+import { CheckCircle2, Download, MessageSquare, Star, ChevronDown, ChevronUp, Loader2, ListChecks, Pencil, UserX } from 'lucide-react'
 import { formatFileSize, getFileIcon, formatDateTime, cn } from '@/lib/utils'
 import { SignedFileLink } from '@/components/SignedFileLink'
 
@@ -50,6 +50,30 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
   const [savingTask, setSavingTask] = useState<string | null>(null)
   const [savedTask, setSavedTask]   = useState<Set<string>>(new Set())
   const [converting, setConverting] = useState(false)
+  // Pupils with a task here who are no longer in the class. RLS refuses their
+  // score, and the teacher used to see only "Opslaan mislukt".
+  const [leftClass, setLeftClass] = useState<Set<string>>(new Set())
+  const [rowErr, setRowErr]       = useState<Record<string, string>>({})
+
+  const rosterKey = roster.map(r => r.student_id).join(',')
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      const ids = rosterKey ? rosterKey.split(',') : []
+      if (!ids.length) return
+      const { data: a, error: aErr } = await supabase.from('assignments').select('class_id').eq('id', assignmentId).maybeSingle()
+      if (aErr || !a) { if (aErr) console.error(aErr); return }
+      const inClass = new Set<string>()
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error: mErr } = await supabase.from('class_students').select('student_id')
+          .eq('class_id', a.class_id).in('student_id', ids.slice(i, i + 200))
+        if (mErr) { console.error(mErr); return }   // unknown: show no label rather than a wrong one
+        for (const m of data ?? []) inClass.add(m.student_id)
+      }
+      if (live) setLeftClass(new Set(ids.filter(id => !inClass.has(id))))
+    })()
+    return () => { live = false }
+  }, [assignmentId, rosterKey])
 
   const taskValue = (e: RosterEntry) => tasks[e.student_id] !== undefined ? tasks[e.student_id] : (e.task_text ?? '')
 
@@ -107,6 +131,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
     const fb = getFb(entry.student_id)
     setSaving(entry.student_id)
     setError('')
+    setRowErr(prev => { const n = { ...prev }; delete n[entry.student_id]; return n })
     try {
       const uid = (await supabase.auth.getUser()).data.user!.id
       let submissionId: string | undefined = entry.submission?.id
@@ -149,7 +174,11 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
     } catch (e: any) {
       // e.message is the raw English Postgres string; keep it in the console.
       console.error(e)
-      setError('Opslaan mislukt. Probeer het opnieuw.')
+      // Next to the pupil, not at the top of the list where nobody looks.
+      const refused = e?.code === '42501' || /row-level security/i.test(e?.message ?? '')
+      setRowErr(prev => ({ ...prev, [entry.student_id]: refused
+        ? `Niet bewaard: je kan geen punten meer geven aan ${entry.first_name}. Meestal zit de leerling niet meer in deze klas. Vraag het bestuur om de klas na te kijken.`
+        : 'Niet bewaard. Kijk of je internet hebt en probeer het opnieuw.' }))
     } finally {
       setSaving(null)
     }
@@ -253,6 +282,9 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                       : viaApp && <div className="text-xs text-gray-400">
                           {didHand ? formatDateTime(sub.submitted_at) : 'Niets ingediend'}
                         </div>}
+                    {leftClass.has(entry.student_id) && (
+                      <span className="badge mt-1 bg-amber-100 text-amber-800 inline-flex items-center gap-1"><UserX size={11} /> Niet meer in deze klas</span>
+                    )}
                   </div>
                   {viaApp && (didHand
                     ? sub.is_late
@@ -340,6 +372,16 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                       </div>
                     )}
 
+                    {leftClass.has(entry.student_id) ? (
+                    <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
+                      <p className="font-medium flex items-center gap-1.5"><UserX size={14} /> {entry.first_name} zit niet meer in deze klas</p>
+                      <p className="mt-1 text-amber-800">
+                        Daarom kan je hier geen punten meer geven. Hoort {entry.first_name} nog in deze klas? Vraag het bestuur
+                        om de leerling terug toe te voegen. Heeft de leerling misschien twee accounts? Laat het bestuur dan
+                        nakijken met welk account hij of zij inlogt.
+                      </p>
+                    </div>
+                    ) : (
                     <div className="mt-4 p-4 bg-white border border-border rounded-xl">
                       <p className="text-xs font-medium text-gray-700 mb-3 flex items-center gap-1.5">
                         <MessageSquare size={13} /> Punten en feedback
@@ -399,7 +441,11 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                             : <><Star size={13} /> Punten opslaan</>
                         }
                       </button>
+                      {rowErr[entry.student_id] && (
+                        <p role="alert" className="mt-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{rowErr[entry.student_id]}</p>
+                      )}
                     </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -174,8 +174,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     lukt: [
       'Zegt een leerling dat hij indiende maar zie je niets: kijk of je de juiste klas en opdracht open hebt. Laat hem anders opnieuw indienen.',
+      'Staat er "Niet meer in deze klas" bij een leerling, dan kan je hem geen punten geven. Vraag het bestuur om de klas na te kijken: misschien zit hij in een andere klas, of heeft hij twee accounts.',
     ],
-    keywords: 'beoordelen score cijfer feedback commentaar nakijken',
+    keywords: 'beoordelen score cijfer feedback commentaar nakijken niet meer in deze klas opslaan mislukt',
   },
   {
     id: 'te-laat', category: 'Huiswerk', for: ['teacher', 'student'],
