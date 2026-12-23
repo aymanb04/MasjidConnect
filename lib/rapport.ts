@@ -138,7 +138,7 @@ export async function computeRapportLines(
 /**
  * Bring a DRAFT card up to date with the gradebook: every score is worked out
  * again, a class the pupil joined since gets a line, and a class they left loses
- * its line unless a teacher already wrote a comment on it. Comments are never
+ * its line unless a teacher already wrote a comment on it or chose a mark. Comments are never
  * touched. A score typed in by hand IS overwritten -- callers must say so.
  * An eindrapport is worked out again from the two semester rapports.
  */
@@ -153,8 +153,13 @@ export async function recalculateCard(
     ? await (await import('@/lib/rapport-year')).computeYearLines(card.student_id, card.school_year_id)
     : await computeRapportLines(card.student_id, card.school_year_id, card.semester)
 
+  // The caller's status can be old: someone else may have published it since.
+  const { data: now, error: nowErr } = await supabase.from('rapport_cards').select('status').eq('id', card.id).maybeSingle()
+  if (nowErr) throw new Error(`rapport nakijken mislukt: ${nowErr.message}`)
+  if (now?.status !== 'draft') throw new Error(now ? 'dit rapport is al gepubliceerd' : 'dit rapport bestaat niet meer')
+
   const { data: existing, error: exErr } = await supabase.from('rapport_lines')
-    .select('id, class_id, comment').eq('rapport_card_id', card.id)
+    .select('id, class_id, comment, mark').eq('rapport_card_id', card.id)
   if (exErr) throw new Error(`vakken laden mislukt: ${exErr.message}`)
 
   const have = new Map((existing ?? []).map((l: any) => [l.class_id, l]))
@@ -176,7 +181,7 @@ export async function recalculateCard(
     }
   }
   for (const old of existing ?? []) {
-    if (want.has(old.class_id) || (old.comment ?? '').trim()) continue
+    if (want.has(old.class_id) || old.mark || (old.comment ?? '').trim()) continue
     const { error } = await supabase.from('rapport_lines').delete().eq('id', old.id)
     if (error) throw new Error(`vak verwijderen mislukt: ${error.message}`)
     removed++

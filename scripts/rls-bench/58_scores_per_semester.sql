@@ -21,6 +21,10 @@ BEGIN
   PERFORM pg_temp.ok('semester 3 is refused', bench.try(tch, format(ins, cat, stu, 3)), 'E23514');
   PERFORM pg_temp.ok('a pupil cannot add one', bench.try(stu, format(ins, cat, stu, 2)), 'E42501');
   PERFORM pg_temp.ok('another school''s admin cannot either', bench.try(admB, format(ins, cat, stu, 2)), 'E42501');
+  PERFORM bench.try(tch, format('DELETE FROM public.category_scores WHERE category_id = %L AND student_id = %L AND semester = 1', cat, stu));
+  UPDATE category_scores SET score = 1 WHERE category_id = cat AND student_id = stu AND semester = 1;
+  PERFORM pg_temp.ok('the change log says which semester', (SELECT metadata->'old'->>'semester' FROM audit_logs
+    WHERE entity_type = 'category_scores' AND subject_id = stu ORDER BY created_at DESC LIMIT 1), '1');
 END $$;
 SELECT line FROM out ORDER BY n;
 ROLLBACK;

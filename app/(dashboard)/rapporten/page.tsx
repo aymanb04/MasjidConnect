@@ -9,7 +9,7 @@ import { computeRapportLines, recalculateCard, SkipError, findMissingParts, coun
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
-import { computeYearLines } from '@/lib/rapport-year'
+import { computeYearLines, yearWarnings } from '@/lib/rapport-year'
 import { ReadyCheck } from '@/components/features/rapport/ReadyCheck'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { formatDate } from '@/lib/utils'
@@ -270,9 +270,21 @@ export default function RapportenPage() {
     return card.id
   }
 
+  // Text for the dialog, '' when there is nothing to say. A failed check says so.
+  async function yearNotes(list: Student[]): Promise<string> {
+    let notes: string[]
+    try { notes = await yearWarnings(list.map(s => ({ id: s.id, name: `${s.first_name} ${s.last_name}` })), year!, mode) }
+    catch (e) { console.error(e); notes = ['Kon de rapporten van semester 1 en 2 niet nakijken.'] }
+    return notes.map(n => `\n\nLet op: ${n}`).join('')
+  }
+
   async function handleGenerate(studentId: string) {
     setBusy(studentId); setErr(null); setBulkReport(null)
     try {
+      if (kind === 'eind') {
+        const notes = await yearNotes(students.filter(s => s.id === studentId))
+        if (notes && !await ask(`Eindrapport aanmaken?${notes}`)) { setBusy(null); return }
+      }
       const cardId = await generateForStudent(studentId)
       router.push(`/rapporten/${cardId}`)
     } catch (e: any) {
@@ -284,9 +296,10 @@ export default function RapportenPage() {
   }
 
   async function handleBulk() {
+    const notes = kind === 'eind' ? await yearNotes(students.filter(s => !cards[s.id])) : ''
     if (!await ask(kind === 'eind'
       ? 'Eindrapporten aanmaken voor alle leerlingen? Dit kan zodra hun rapporten van semester 1 en 2 gepubliceerd zijn.' +
-        (mode === 'mark' ? ' Daarna kiest elke leerkracht per vak een beoordeling voor het jaar.' : ' Het eindresultaat is het gemiddelde van de twee semesters.')
+        (mode === 'mark' ? ' Daarna kiest elke leerkracht per vak een beoordeling voor het jaar.' : ' Het eindresultaat is het gemiddelde van de twee semesters.') + notes
       : mode === 'mark'
       ? 'Rapporten aanmaken voor alle leerlingen zonder rapport? Daarna kiest elke leerkracht per vak een beoordeling.'
       : 'Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
@@ -522,7 +535,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                   {mode === 'mark'
                     ? 'De leerkracht kiest de beoordeling voor het jaar.'
                     : 'Het eindresultaat is het gemiddelde van de twee semesters. Heeft een vak maar één semester, dan telt dat.'}{' '}
-                  Kan pas als de rapporten van semester 1 en 2 van de leerling gepubliceerd zijn.
+                  Kan pas als de semesterrapporten van de leerling gepubliceerd zijn. Een leerling zonder rapport van semester 1 krijgt alleen semester 2.
                 </div>
               )}
 

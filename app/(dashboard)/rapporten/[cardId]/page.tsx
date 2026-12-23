@@ -305,6 +305,14 @@ export default function RapportCardPage() {
       return
     }
     setCard({ ...card, status: next })
+    // The eindrapport is a copy: it does not follow a corrected semester.
+    if (card.kind === 'cijfer') {
+      const { data: year, error: yErr } = await supabase.from('rapport_cards').select('status')
+        .eq('student_id', card.student_id).eq('school_year_id', card.school_year_id).eq('kind', 'eind').maybeSingle()
+      if (yErr) console.error(yErr)
+      else if (year) setSaveMsg({ kind: 'ok', text: 'Let op: deze leerling heeft al een eindrapport, en dat verandert niet mee. Wijzigt hier iets? ' +
+        (year.status === 'published' ? 'Zet het eindrapport dan terug naar concept en klik daar' : 'Klik dan op het eindrapport') + ' op "Semesters overnemen".' })
+    }
   }
 
   if (profileLoading || loading) return <PageLoader />
