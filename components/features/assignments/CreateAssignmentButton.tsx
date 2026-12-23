@@ -69,7 +69,9 @@ export default function CreateAssignmentButton({ onCreated }: { onCreated?: () =
       const { data: created, error } = await supabase.from('assignments').insert({
         class_id: form.class_id, created_by: profile!.id,
         title: form.title.trim(), description: form.description || null,
-        due_date: form.due_date || null,
+        // The field holds local time without a zone; sent as is, the database reads
+        // it as UTC and the deadline ends up one or two hours late.
+        due_date: form.due_date ? new Date(form.due_date).toISOString() : null,
         max_score: form.max_score ? parseInt(form.max_score) : null,
         allow_text_submission: form.in_app && form.allow_text,
         allow_file_submission: form.in_app && form.allow_file,
