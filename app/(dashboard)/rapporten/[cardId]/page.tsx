@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -213,7 +214,7 @@ export default function RapportCardPage() {
   // The card's scores are a snapshot from the day it was made.
   async function recalc() {
     if (!card) return
-    if (!confirm(markMode
+    if (!await ask(markMode
       ? 'Puntenlijst-percentages opnieuw berekenen? Beoordelingen en commentaar blijven staan. Niet-opgeslagen wijzigingen gaan verloren.'
       : 'Scores opnieuw berekenen uit de puntenlijst? Commentaar blijft staan; een score die met de hand is aangepast, wordt overschreven. Niet-opgeslagen wijzigingen gaan verloren.')) return
     setSaving(true); setSaveMsg(null)
@@ -252,7 +253,7 @@ export default function RapportCardPage() {
         setSaveMsg({ kind: 'err', text: `Nog niet klaar om te publiceren: ${problems.map(p => `${p.l.subject_snapshot} (${p.why})`).join('; ')}.` })
         return
       }
-      if (!confirm('Dit rapport dagelijks werk publiceren? De leerling en de ouders zien het dan meteen.')) return
+      if (!await ask('Dit rapport dagelijks werk publiceren? De leerling en de ouders zien het dan meteen.')) return
     } else if (next === 'published' && markMode) {
       // Hard rule (also in the database): every subject a mark, and a comment
       // with Voldoende/Onvoldoende.
@@ -262,7 +263,7 @@ export default function RapportCardPage() {
         return
       }
       const open = lines.filter(l => !l.done_at).length
-      if (!confirm(`Dit rapport publiceren? De leerling en de ouders zien het dan meteen.` +
+      if (!await ask(`Dit rapport publiceren? De leerling en de ouders zien het dan meteen.` +
         (open ? `\n\nLet op: ${open} ${open === 1 ? 'vak is' : 'vakken zijn'} nog niet afgerond door de leerkracht.` : ''))) return
     } else if (next === 'published') {
       const empty = lines.filter(l => l.result === null).length
@@ -272,7 +273,7 @@ export default function RapportCardPage() {
         partial ? `${partial} ${partial === 1 ? 'vak heeft een score' : 'vakken hebben een score'} die berekend is zonder een onderdeel van de puntenverdeling (zie de oranje melding).` : '',
         missingErr ? 'Kon niet controleren of er onderdelen ontbreken.' : '',
       ].filter(Boolean)
-      if (notes.length && !confirm(`Dit rapport publiceren? De leerling en de ouders zien het dan meteen.\n\nLet op: ${notes.join(' ')}`)) return
+      if (notes.length && !await ask(`Dit rapport publiceren? De leerling en de ouders zien het dan meteen.\n\nLet op: ${notes.join(' ')}`)) return
     }
     setPublishing(true)
     setSaveMsg(null)

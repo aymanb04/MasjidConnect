@@ -600,7 +600,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     steps: [
       'Ga naar Beheer → tabblad Gebruikers.',
       'Klik op "Nooit ingelogd" om alleen die mensen te zien.',
-      'Bij een leerkracht of iemand van het bestuur: klik op het envelopje (Nieuwe link sturen) → OK.',
+      'Bij een leerkracht of iemand van het bestuur: klik op het envelopje (Nieuwe link sturen) → Ja, sturen.',
       'De persoon krijgt een mail met een link om een wachtwoord te kiezen en in te loggen.',
       'Een lijst nodig? Klik onder de zoekbalk op "Excel" voor een bestand, of op "PDF / afdrukken" en kies daar "Opslaan als PDF". Je krijgt precies wie er op dat moment in de lijst staat.',
       'De e-mail en het telefoonnummer van de ouders (uit het leerlingendossier) staan er enkel in als je eerst "Met contactgegevens ouders" aanvinkt.',

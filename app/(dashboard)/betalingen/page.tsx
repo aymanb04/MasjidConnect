@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 // Lidgeld per pupil for the active school year. Since 2026-12-02 this is all
 // Betalingen does: the Chart contribution per family and teachers' pay (lonen)
 // were removed (migration 56). Weekend schools keep those with their own
@@ -111,7 +112,7 @@ export default function BetalingenPage() {
   }
 
   async function undoPayment(paymentId: string) {
-    if (!confirm('Deze betaling ongedaan maken?')) return
+    if (!await ask('Deze betaling ongedaan maken?')) return
     const { error: err } = await supabase.from('fee_payments').delete().eq('id', paymentId)
     if (err) { console.error(err); setError('Betaling ongedaan maken mislukt.'); return }
     setPayments(prev => prev.filter(p => p.id !== paymentId))

@@ -1,6 +1,7 @@
 'use client'
 
 import { toast } from '@/lib/toast'
+import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -287,7 +288,7 @@ export default function JaarovergangPage() {
 
   async function executeRollover() {
     if (!rolloverTarget || !activeYear) return
-    const confirmed = window.confirm(
+    const confirmed = await ask(
       `Jaarovergang uitvoeren naar "${rolloverTarget.name}"?\n\n` +
       `Klassen en geselecteerde leerlingen worden gekopieerd naar het nieuwe schooljaar.`
     )

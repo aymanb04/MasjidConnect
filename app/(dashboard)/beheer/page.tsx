@@ -1,6 +1,7 @@
 'use client'
 
 import { toast } from '@/lib/toast'
+import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -151,7 +152,7 @@ export default function BeheerPage() {
   }
 
   async function archiveClass(classId: string, name: string) {
-    if (!window.confirm(`'${name}' archiveren? Leerlingen verliezen geen toegang tot ingediend werk.`)) return
+    if (!await ask(`'${name}' archiveren? Leerlingen verliezen geen toegang tot ingediend werk.`)) return
     const { error } = await supabase.from('classes').update({ is_archived: true }).eq('id', classId)
     if (error) { console.error(error); toast('Archiveren mislukt. Probeer het opnieuw.'); return }
     if (expandedClass === classId) setExpandedClass(null)
