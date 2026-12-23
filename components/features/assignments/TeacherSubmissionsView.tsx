@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
-import { CheckCircle2, Download, MessageSquare, Star, ChevronDown, ChevronUp, Loader2, ListChecks, Pencil } from 'lucide-react'
+import { CheckCircle2, Download, MessageSquare, Star, ChevronDown, ChevronUp, Loader2, ListChecks, Pencil, UserX } from 'lucide-react'
 import { formatFileSize, getFileIcon, formatDateTime, cn } from '@/lib/utils'
 import { SignedFileLink } from '@/components/SignedFileLink'
 
@@ -38,6 +38,16 @@ interface Props {
 // inbox of submissions showed him an empty page and no way to award a mark.
 // Every pupil therefore appears, with their own task beside their name, whether
 // or not they handed anything in.
+/**
+ * Did the pupil send anything? A row also exists when the TEACHER scored a
+ * pupil who handed nothing in (migration 35); that row has no text and no
+ * files, and used to show as "Ingediend" with the time the teacher scored it.
+ */
+function handedSomething(sub: any): boolean {
+  if (!sub || sub.status === 'draft') return false
+  return String(sub.text_content ?? '').trim() !== '' || (sub.submission_files?.length ?? 0) > 0
+}
+
 export default function TeacherSubmissionsView({ roster, studentCount, assignmentId, maxScore, perStudent, viaApp = true, onGraded }: Props) {
   const [expanded, setExpanded]   = useState<string | null>(null)
   const [feedbacks, setFeedbacks] = useState<Record<string, { score: string; comment: string }>>({})
@@ -50,6 +60,30 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
   const [savingTask, setSavingTask] = useState<string | null>(null)
   const [savedTask, setSavedTask]   = useState<Set<string>>(new Set())
   const [converting, setConverting] = useState(false)
+  // Pupils with a task here who are no longer in the class. RLS refuses their
+  // score, and the teacher used to see only "Opslaan mislukt".
+  const [leftClass, setLeftClass] = useState<Set<string>>(new Set())
+  const [rowErr, setRowErr]       = useState<Record<string, string>>({})
+
+  const rosterKey = roster.map(r => r.student_id).join(',')
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      const ids = rosterKey ? rosterKey.split(',') : []
+      if (!ids.length) return
+      const { data: a, error: aErr } = await supabase.from('assignments').select('class_id').eq('id', assignmentId).maybeSingle()
+      if (aErr || !a) { if (aErr) console.error(aErr); return }
+      const inClass = new Set<string>()
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error: mErr } = await supabase.from('class_students').select('student_id')
+          .eq('class_id', a.class_id).in('student_id', ids.slice(i, i + 200))
+        if (mErr) { console.error(mErr); return }   // unknown: show no label rather than a wrong one
+        for (const m of data ?? []) inClass.add(m.student_id)
+      }
+      if (live) setLeftClass(new Set(ids.filter(id => !inClass.has(id))))
+    })()
+    return () => { live = false }
+  }, [assignmentId, rosterKey])
 
   const taskValue = (e: RosterEntry) => tasks[e.student_id] !== undefined ? tasks[e.student_id] : (e.task_text ?? '')
 
@@ -97,16 +131,43 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
     onGraded?.()
   }
 
-  const handedIn = roster.filter(r => r.submission && r.submission.status !== 'draft')
+  const handedIn = roster.filter(r => handedSomething(r.submission))
   const graded   = roster.filter(r => r.submission?.submission_feedback?.[0]?.score != null)
   const anyTasks = roster.some(r => r.task_text)
 
-  const getFb = (id: string) => feedbacks[id] ?? { score: '', comment: '' }
+  // Not typed in yet = what is already saved. It used to start empty, so saving
+  // a graded pupil again, or changing only the comment, wiped the score.
+  const getFb = (id: string) => {
+    if (feedbacks[id]) return feedbacks[id]
+    const old = roster.find(r => r.student_id === id)?.submission?.submission_feedback?.[0]
+    return { score: String(old?.score ?? ''), comment: old?.comment ?? '' }
+  }
+
+  // After a first score, open the next pupil who has none yet, so grading a
+  // whole class is: type, Enter, type, Enter. Re-scoring someone stays put.
+  function goToNext(current: string) {
+    const i = roster.findIndex(r => r.student_id === current)
+    const order = [...roster.slice(i + 1), ...roster.slice(0, i)]
+    const next = order.find(r => r.submission?.submission_feedback?.[0]?.score == null && !saved.has(r.student_id)
+      && !leftClass.has(r.student_id))   // no longer in the class: can't be scored
+    window.setTimeout(() => {          // long enough to see "Opgeslagen!"
+      setExpanded(next?.student_id ?? null)
+      if (!next) return
+      requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(`[data-grade-row="${next.student_id}"]`)
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        row?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
+        row?.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true })
+      })
+    }, 650)
+  }
 
   async function saveFeedback(entry: RosterEntry) {
     const fb = getFb(entry.student_id)
+    const firstScore = entry.submission?.submission_feedback?.[0]?.score == null && !saved.has(entry.student_id) && fb.score !== ''
     setSaving(entry.student_id)
     setError('')
+    setRowErr(prev => { const n = { ...prev }; delete n[entry.student_id]; return n })
     try {
       const uid = (await supabase.auth.getUser()).data.user!.id
       let submissionId: string | undefined = entry.submission?.id
@@ -146,10 +207,15 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
 
       setSaved(prev => new Set(prev).add(entry.student_id))
       onGraded?.()
+      if (firstScore) goToNext(entry.student_id)
     } catch (e: any) {
       // e.message is the raw English Postgres string; keep it in the console.
       console.error(e)
-      setError('Opslaan mislukt. Probeer het opnieuw.')
+      // Next to the pupil, not at the top of the list where nobody looks.
+      const refused = e?.code === '42501' || /row-level security/i.test(e?.message ?? '')
+      setRowErr(prev => ({ ...prev, [entry.student_id]: refused
+        ? `Niet bewaard: je kan geen punten meer geven aan ${entry.first_name}. Meestal zit de leerling niet meer in deze klas. Vraag het bestuur om de klas na te kijken.`
+        : 'Niet bewaard. Kijk of je internet hebt en probeer het opnieuw.' }))
     } finally {
       setSaving(null)
     }
@@ -231,10 +297,10 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
             const isOpen  = expanded === entry.student_id
             const hasFb   = sub?.submission_feedback?.[0]
             const isSaved = saved.has(entry.student_id)
-            const didHand = sub && sub.status !== 'draft'
+            const didHand = handedSomething(sub)
 
             return (
-              <div key={entry.student_id} className="border border-border rounded-xl overflow-hidden">
+              <div key={entry.student_id} data-grade-row={entry.student_id} className="border border-border rounded-xl overflow-hidden scroll-mt-24">
                 <div
                   className="flex items-center gap-3 px-4 py-3.5 cursor-pointer hover:bg-gray-50 transition-colors"
                   onClick={() => setExpanded(isOpen ? null : entry.student_id)}
@@ -253,6 +319,9 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                       : viaApp && <div className="text-xs text-gray-400">
                           {didHand ? formatDateTime(sub.submitted_at) : 'Niets ingediend'}
                         </div>}
+                    {leftClass.has(entry.student_id) && (
+                      <span className="badge mt-1 bg-amber-100 text-amber-800 inline-flex items-center gap-1"><UserX size={11} /> Niet meer in deze klas</span>
+                    )}
                   </div>
                   {viaApp && (didHand
                     ? sub.is_late
@@ -340,6 +409,16 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                       </div>
                     )}
 
+                    {leftClass.has(entry.student_id) ? (
+                    <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
+                      <p className="font-medium flex items-center gap-1.5"><UserX size={14} /> {entry.first_name} zit niet meer in deze klas</p>
+                      <p className="mt-1 text-amber-800">
+                        Daarom kan je hier geen punten meer geven. Hoort {entry.first_name} nog in deze klas? Vraag het bestuur
+                        om de leerling terug toe te voegen. Heeft de leerling misschien twee accounts? Laat het bestuur dan
+                        nakijken met welk account hij of zij inlogt.
+                      </p>
+                    </div>
+                    ) : (
                     <div className="mt-4 p-4 bg-white border border-border rounded-xl">
                       <p className="text-xs font-medium text-gray-700 mb-3 flex items-center gap-1.5">
                         <MessageSquare size={13} /> Punten en feedback
@@ -368,6 +447,8 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                               : String(hasFb?.score ?? '')}
                             onChange={e => setFeedbacks(prev => ({
                               ...prev, [entry.student_id]: { ...getFb(entry.student_id), score: e.target.value } }))}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (getFb(entry.student_id).score !== '') saveFeedback(entry) } }}
+                            enterKeyHint="next"
                             placeholder="0"
                             className="input"
                           />
@@ -399,7 +480,16 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
                             : <><Star size={13} /> Punten opslaan</>
                         }
                       </button>
+                      {roster.length > 1 && (
+                        <span className="ml-3 hidden text-xs text-gray-400 sm:inline">
+                          Of druk op Enter. Daarna gaat het verder naar de volgende leerling zonder punten.
+                        </span>
+                      )}
+                      {rowErr[entry.student_id] && (
+                        <p role="alert" className="mt-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{rowErr[entry.student_id]}</p>
+                      )}
                     </div>
+                    )}
                   </div>
                 )}
               </div>

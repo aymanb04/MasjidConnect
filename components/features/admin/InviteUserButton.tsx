@@ -4,7 +4,9 @@ import { classLabel, byClassLabel } from '@/lib/utils'
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
-import { Plus, X, Loader2, Mail } from 'lucide-react'
+import { Plus, X, Loader2, Mail, Users } from 'lucide-react'
+import { similarPeople, type NamedPerson } from '@/lib/similar-names'
+import { getRoleBadge } from '@/lib/utils'
 import { useScrollLock } from '@/lib/hooks/useScrollLock'
 
 interface Props {
@@ -50,6 +52,28 @@ export function InviteUserButton({ tenantId, onInvited }: Props) {
     supabase.from('classes').select('id, name, groups(name)').eq('tenant_id', tid).eq('is_archived', false).order('name')
       .then(({ data }) => setClasses(data ?? []))
   }, [open, form.tenant_id])
+
+  // Everyone of the school, archived too (an old account can be reactivated
+  // instead of making a new one), to warn about a near-identical name.
+  const [people, setPeople] = useState<NamedPerson[]>([])
+  useEffect(() => {
+    const tid = form.tenant_id
+    if (!open || !tid) { setPeople([]); return }
+    let live = true
+    ;(async () => {
+      const all: NamedPerson[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error: pErr } = await supabase.from('profiles').select('id, first_name, last_name, role, is_active')
+          .eq('tenant_id', tid).order('id').range(from, from + 999)
+        if (pErr) { console.error(pErr); return }   // no warning rather than a wrong one
+        all.push(...(data ?? []))
+        if (!data || data.length < 1000) break
+      }
+      if (live) setPeople(all)
+    })()
+    return () => { live = false }
+  }, [open, form.tenant_id])
+  const lookAlikes = similarPeople(form.first_name, form.last_name, people)
 
   function handleTenantChange(tid: string) {
     setForm(p => ({ ...p, tenant_id: tid, group_id: '', class_id: '' }))
@@ -152,6 +176,25 @@ export function InviteUserButton({ tenantId, onInvited }: Props) {
                     placeholder="Hassan" className="input"/>
                 </div>
               </div>
+
+              {lookAlikes.length > 0 && (
+                <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
+                  <p className="font-medium flex items-center gap-1.5"><Users size={14}/> Bestaat deze persoon al?</p>
+                  <ul className="mt-1.5 space-y-0.5">
+                    {lookAlikes.map(p => (
+                      <li key={p.id}>
+                        {p.first_name} {p.last_name}
+                        <span className="text-amber-700"> ({getRoleBadge(p.role).label.toLowerCase()}{p.is_active === false ? ', gearchiveerd' : ''})</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-1.5 text-amber-800">
+                    Is het dezelfde persoon, maak dan geen tweede account: zet het bestaande account in de juiste klas
+                    {lookAlikes.some(p => p.is_active === false) ? ', of heractiveer het via Gearchiveerd' : ''}. Twee accounts
+                    voor één leerling geven verloren huiswerk en punten.
+                  </p>
+                </div>
+              )}
 
               {/* Email */}
               <div>

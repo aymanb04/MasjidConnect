@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 import { useState } from 'react'
 import { Mail, Loader2, Check } from 'lucide-react'
 import { supabase } from '@/lib/supabase/singleton'
@@ -14,7 +15,7 @@ export function SendLoginLinkButton({ userId, name }: { userId: string; name: st
   const [msg, setMsg] = useState('')
 
   async function send() {
-    if (!confirm(`${name} een nieuwe link sturen om een wachtwoord in te stellen en in te loggen?`)) return
+    if (!await ask(`${name} een nieuwe link sturen om een wachtwoord in te stellen en in te loggen?`)) return
     setState('working'); setMsg('')
     const { data: { session } } = await supabase.auth.getSession()
     const res = await fetch('/api/user/send-login-link', {

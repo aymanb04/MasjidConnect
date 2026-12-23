@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 // The weekly lesson times (class_sessions). They used to have their own page,
 // Rooster; since 2026-12-02 they live where they belong:
 //   - ClassLessonTimes: on the class page; the admin adds and removes them here.
@@ -47,7 +48,7 @@ export function ClassLessonTimes({ classId, tenantId, canEdit }: { classId: stri
   }
 
   async function remove(id: string) {
-    if (!confirm('Dit lesmoment verwijderen?')) return
+    if (!await ask('Dit lesmoment verwijderen?')) return
     const { error } = await getSupabase().from('class_sessions').delete().eq('id', id)
     if (error) { console.error(error); setErr('Verwijderen mislukt. Probeer het opnieuw.'); return }
     setRows(r => (r ?? []).filter(s => s.id !== id))
@@ -129,6 +130,11 @@ export function ClassLessonTimes({ classId, tenantId, canEdit }: { classId: stri
 
 interface OverviewRow { day: number; start: string; end: string; className: string; groupName: string; location: string | null }
 
+/** Does the class name already begin with its group's name (then a separator or the end)? */
+function startsWithGroup(name: string, group: string): boolean {
+  return name.toLowerCase().startsWith(group.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(name.slice(group.length))
+}
+
 export function LessonsOverview({ profile }: { profile: { id: string; role: string; tenant_id?: string | null } }) {
   const [rows, setRows] = useState<OverviewRow[] | null>(null)
 
@@ -185,7 +191,10 @@ export function LessonsOverview({ profile }: { profile: { id: string; role: stri
                 <li key={i} className="text-sm flex gap-2">
                   <span className="tabular-nums text-gray-600 flex-shrink-0">{r.start}–{r.end}</span>
                   <span className="text-gray-800 min-w-0">
-                    {showGroup && r.groupName ? <span className="text-gray-500">{r.groupName} · </span> : null}
+                    {/* Not when the class name already starts with it ("Groep 1 · Groep 1 Arabisch").
+                        The school's own group name, as a whole word: "Niveau 10" is not "Niveau 1". */}
+                    {showGroup && r.groupName && !startsWithGroup(r.className, r.groupName)
+                      ? <span className="text-gray-500">{r.groupName} · </span> : null}
                     {r.className}{r.location ? <span className="text-gray-500"> · {r.location}</span> : null}
                   </span>
                 </li>

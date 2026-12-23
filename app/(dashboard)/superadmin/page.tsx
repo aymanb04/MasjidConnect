@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -79,13 +80,13 @@ export default function SuperAdminPage() {
   async function markRead(id: string) {
     setFeedback(prev => prev.map(f => f.id === id ? { ...f, is_read: true } : f))
     const { error } = await supabase.from('feedback').update({ is_read: true }).eq('id', id)
-    if (error) { console.error(error); alert('Markeren als gelezen mislukt.'); loadFeedback() }
+    if (error) { console.error(error); toast('Markeren als gelezen mislukt.'); loadFeedback() }
   }
 
   async function deleteFeedback(id: string) {
     setFeedback(prev => prev.filter(f => f.id !== id))
     const { error } = await supabase.from('feedback').delete().eq('id', id)
-    if (error) { console.error(error); alert('Verwijderen mislukt.'); loadFeedback() }
+    if (error) { console.error(error); toast('Verwijderen mislukt.'); loadFeedback() }
   }
 
   // The school's exit export (DPA art. 11.2). Until 2026-10-22 this had no
@@ -101,7 +102,7 @@ export default function SuperAdminPage() {
       })
       if (!res.ok) {
         const body = await res.json().catch(() => null)
-        alert(`Export mislukt (${res.status}): ${body?.error ?? 'onbekende fout'}`)
+        toast(`Export mislukt (${res.status}): ${body?.error ?? 'onbekende fout'}`)
         return
       }
       const url = URL.createObjectURL(await res.blob())
@@ -111,7 +112,7 @@ export default function SuperAdminPage() {
       document.body.appendChild(a); a.click(); a.remove()
       URL.revokeObjectURL(url)
     } catch (e: any) {
-      alert(`Export mislukt: ${e?.message ?? 'netwerkfout'}`)
+      toast(`Export mislukt: ${e?.message ?? 'netwerkfout'}`)
     } finally {
       setExporting(null)
     }
@@ -129,7 +130,7 @@ export default function SuperAdminPage() {
     // Contacts come from get_profile_contacts (migration 51), see lib/profile-contacts.ts.
     const { data, error } = rowsErr ? { data: [], error: rowsErr } : await withContacts(supabase, (rows ?? []) as unknown as { id: string }[])
     setUsersLoading(prev => ({ ...prev, [tenantId]: false }))
-    if (error) { console.error(error); alert('Gebruikers laden mislukt.'); setExpandedTenant(null); return }
+    if (error) { console.error(error); toast('Gebruikers laden mislukt.'); setExpandedTenant(null); return }
     setTenantUsers(prev => ({ ...prev, [tenantId]: data ?? [] }))
   }
 
@@ -157,7 +158,7 @@ export default function SuperAdminPage() {
       .eq('tenant_id', tenantId).eq('is_active', false).order('last_name')
     const { data, error } = rowsErr ? { data: [], error: rowsErr } : await withContacts(supabase, (rows ?? []) as unknown as { id: string }[])
     setArchivedLoading(prev => ({ ...prev, [tenantId]: false }))
-    if (error) { console.error(error); alert('Gearchiveerde gebruikers laden mislukt.'); setShowArchivedFor(prev => ({ ...prev, [tenantId]: false })); return }
+    if (error) { console.error(error); toast('Gearchiveerde gebruikers laden mislukt.'); setShowArchivedFor(prev => ({ ...prev, [tenantId]: false })); return }
     setArchivedUsers(prev => ({ ...prev, [tenantId]: data ?? [] }))
   }
 

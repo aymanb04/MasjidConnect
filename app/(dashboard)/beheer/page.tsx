@@ -1,5 +1,7 @@
 'use client'
 
+import { toast } from '@/lib/toast'
+import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
@@ -126,7 +128,7 @@ export default function BeheerPage() {
     const { data: rows, error: rowsErr } = await supabase.from('profiles').select(PROFILE_COLUMNS)
       .eq('tenant_id', profile!.tenant_id).eq('is_active', false).order('last_name')
     const { data, error } = rowsErr ? { data: [], error: rowsErr } : await withContacts(supabase, (rows ?? []) as unknown as { id: string }[])
-    if (error) { console.error(error); alert('Gearchiveerde gebruikers laden mislukt. Probeer het opnieuw.'); setShowArchived(false) }
+    if (error) { console.error(error); toast('Gearchiveerde gebruikers laden mislukt. Probeer het opnieuw.'); setShowArchived(false) }
     setArchivedUsers(data ?? [])
     setArchivedLoading(false)
   }
@@ -142,7 +144,7 @@ export default function BeheerPage() {
       .eq('class_id', classId)
     if (error) {
       // Not cached, so opening the class again retries.
-      console.error(error); alert('Leerlingen van deze klas laden mislukt. Probeer het opnieuw.')
+      console.error(error); toast('Leerlingen van deze klas laden mislukt. Probeer het opnieuw.')
       setExpandedClass(null); setStudentsLoading(prev => ({ ...prev, [classId]: false })); return
     }
     setClassStudents(prev => ({ ...prev, [classId]: data?.map((d: any) => d.profiles).filter(Boolean) ?? [] }))
@@ -150,9 +152,9 @@ export default function BeheerPage() {
   }
 
   async function archiveClass(classId: string, name: string) {
-    if (!window.confirm(`'${name}' archiveren? Leerlingen verliezen geen toegang tot ingediend werk.`)) return
+    if (!await ask(`'${name}' archiveren? Leerlingen verliezen geen toegang tot ingediend werk.`)) return
     const { error } = await supabase.from('classes').update({ is_archived: true }).eq('id', classId)
-    if (error) { console.error(error); alert('Archiveren mislukt. Probeer het opnieuw.'); return }
+    if (error) { console.error(error); toast('Archiveren mislukt. Probeer het opnieuw.'); return }
     if (expandedClass === classId) setExpandedClass(null)
     setClassStudents(prev => { const n = { ...prev }; delete n[classId]; return n })
     loadData()
@@ -160,7 +162,7 @@ export default function BeheerPage() {
 
   async function removeStudentFromClass(classId: string, studentId: string) {
     const { error } = await supabase.from('class_students').delete().eq('class_id', classId).eq('student_id', studentId)
-    if (error) { console.error(error); alert('Uit de klas halen mislukt. Probeer het opnieuw.'); return }
+    if (error) { console.error(error); toast('Uit de klas halen mislukt. Probeer het opnieuw.'); return }
     setClassStudents(prev => ({ ...prev, [classId]: (prev[classId] ?? []).filter((s: any) => s.id !== studentId) }))
     loadData()
   }
@@ -198,7 +200,7 @@ export default function BeheerPage() {
       document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
     } catch (e) {
-      console.error(e); alert('Exporteren is niet gelukt. Probeer het opnieuw.')
+      console.error(e); toast('Exporteren is niet gelukt. Probeer het opnieuw.')
     }
     setExporting(false)
   }

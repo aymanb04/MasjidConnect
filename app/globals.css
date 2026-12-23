@@ -83,6 +83,20 @@
            focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400
            transition-all duration-150;
   }
+  /* A dropdown looks like every other field, on an iPhone too: Safari drew its
+     own small grey control that ignored the padding and height (2026-12-22).
+     Own chevron, room for it on the right. */
+  select.input {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+    text-overflow: ellipsis;
+  }
+  select.input:disabled { background-image: none; }
   .label {
     @apply block text-sm font-medium text-gray-700 mb-1.5;
   }
@@ -128,6 +142,37 @@
 
 /* Framer Motion layout animations */
 .layout-enter { animation: slideUp 0.25s ease-out; }
+
+/* Homework handed in: the check draws itself, the ring settles. Without
+   motion the finished check is simply there. */
+.submit-check circle, .submit-check path { stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: no-preference) {
+  .submit-check circle { stroke-dasharray: 76; stroke-dashoffset: 76; animation: submit-draw .45s ease-out forwards; }
+  .submit-check path   { stroke-dasharray: 20; stroke-dashoffset: 20; animation: submit-draw .3s .4s ease-out forwards; }
+  .submit-pop          { animation: submit-pop .5s cubic-bezier(.2,.9,.3,1.3) both; }
+}
+@keyframes submit-draw { to { stroke-dashoffset: 0; } }
+@keyframes submit-pop  { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* Loading skeleton (PageLoader). Invisible for the first 200 ms so a quick
+   load shows nothing at all; then a soft light sweeps across the shapes. */
+.page-skeleton { animation: skeleton-in .25s .2s ease-out both; }
+.page-skeleton .sk { border-radius: .6rem; background: #ebe8e1; }
+@media (prefers-reduced-motion: no-preference) {
+  .page-skeleton .sk {
+    background: linear-gradient(90deg, #ebe8e1 0%, #ebe8e1 40%, #f6f4ef 50%, #ebe8e1 60%, #ebe8e1 100%);
+    background-size: 300% 100%;
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+  }
+}
+@keyframes skeleton-in    { from { opacity: 0; } to { opacity: 1; } }
+@keyframes skeleton-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* In-app message (components/ui/Toaster.tsx) drops in from the top. */
+@media (prefers-reduced-motion: no-preference) {
+  .toast-in { animation: toast-in .22s ease-out both; }
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
 /* Raakvlakken op een telefoon.
  *
@@ -246,4 +291,16 @@
            calc(1rem + env(safe-area-inset-right, 0px))
            0.75rem
            calc(1rem + env(safe-area-inset-left, 0px));
+}
+
+/* Login: a wrong password shakes the form once, like a head saying "no".
+   Only when the device allows motion; otherwise the red message is enough. */
+@media (prefers-reduced-motion: no-preference) {
+  .shake-once { animation: shake-once .4s cubic-bezier(.36,.07,.19,.97) both; }
+}
+@keyframes shake-once {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
 }

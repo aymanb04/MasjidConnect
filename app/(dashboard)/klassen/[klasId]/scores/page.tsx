@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/lib/ask'
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { getSupabase } from '@/lib/supabase/singleton'
@@ -324,7 +325,7 @@ function StaffScoresPage() {
   }
 
   async function deleteTest(testId: string) {
-    if (!confirm('Toets en alle scores verwijderen?')) return
+    if (!await ask('Toets en alle scores verwijderen?')) return
     const { error } = await getSupabase().from('class_tests').delete().eq('id', testId)
     if (error) {
       console.error(error)
@@ -491,7 +492,7 @@ function StaffScoresPage() {
   }
 
   async function deleteExamScore(studentId: string, semester: 1 | 2) {
-    if (!confirm('Dit punt verwijderen?')) return
+    if (!await ask('Dit punt verwijderen?')) return
     const { error } = await getSupabase()
       .from('exam_scores')
       .delete()

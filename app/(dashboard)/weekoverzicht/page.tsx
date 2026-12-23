@@ -103,7 +103,7 @@ export default function WeekoverzichtPage() {
         <button type="button" onClick={() => setStart(s => addWeeks(s, 1))} disabled={isCurrent} className="btn-secondary p-2.5 disabled:opacity-30" aria-label="Volgende week"><ChevronRight size={16} /></button>
       </div>
 
-      {loading ? <PageLoader /> : error ? <LoadError error={error} onRetry={load} /> : !week || !week.classes.length ? (
+      {loading ? <PageLoader withHeader={false} /> : error ? <LoadError error={error} onRetry={load} /> : !week || !week.classes.length ? (
         <div className="card p-6 text-sm text-gray-500">Er zijn geen klassen met leerlingen in deze week.</div>
       ) : (
         <>
@@ -133,6 +133,12 @@ export default function WeekoverzichtPage() {
                       <div><span className="sm:hidden text-xs text-gray-500 mr-2">Huiswerk</span>{homework(c, quiet, week.finished)}</div>
                     </li>
                   ))}
+                </ul>
+              </div>
+            ))}
+            {/* Was inside the loop above: with no class needing attention there
+                was no loop, so no button, and the list could not be opened; with
+                several groups it showed once per group. */}
             {fine > 0 && (
               <button type="button" onClick={() => setShowAll(v => !v)} aria-expanded={showAll}
                 className="w-full border-t border-border px-5 py-3 flex items-center gap-2 text-sm text-left hover:bg-gray-50">
@@ -144,9 +150,6 @@ export default function WeekoverzichtPage() {
                 <span className="text-primary-700 font-medium">{showAll ? 'Verbergen' : 'Tonen'}</span>
               </button>
             )}
-                </ul>
-              </div>
-            ))}
           </section>
 
           <section className="card mb-6 overflow-hidden">

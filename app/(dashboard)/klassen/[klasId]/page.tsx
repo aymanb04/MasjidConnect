@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { getSupabase } from '@/lib/supabase/singleton'
@@ -119,7 +120,7 @@ export default function KlasDetailPage() {
     setSavingTeacher(true)
     const { error } = await getSupabase().from('class_teachers').insert({ class_id: klasId as string, teacher_id: selectedTeacherId })
     setSavingTeacher(false)
-    if (error) { console.error(error); alert('Leerkracht toevoegen mislukt. Probeer het opnieuw.'); return }
+    if (error) { console.error(error); toast('Leerkracht toevoegen mislukt. Probeer het opnieuw.'); return }
     setAddingTeacher(false)
     setSelectedTeacherId('')
     loadData()
@@ -127,7 +128,7 @@ export default function KlasDetailPage() {
 
   async function removeTeacher(teacherId: string) {
     const { error } = await getSupabase().from('class_teachers').delete().eq('class_id', klasId as string).eq('teacher_id', teacherId)
-    if (error) { console.error(error); alert('Leerkracht verwijderen mislukt. Probeer het opnieuw.'); return }
+    if (error) { console.error(error); toast('Leerkracht verwijderen mislukt. Probeer het opnieuw.'); return }
     setTeachers(prev => prev.filter(t => t.id !== teacherId))
   }
 

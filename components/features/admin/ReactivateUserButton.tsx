@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from '@/lib/toast'
 import { useState } from 'react'
 import { RotateCcw, Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase/singleton'
@@ -23,7 +24,7 @@ export function ReactivateUserButton({ userId, name, onReactivated }: { userId: 
       onReactivated()
     } else {
       const data = await res.json()
-      alert('Fout: ' + data.error)
+      toast('Fout: ' + data.error)
       setLoading(false)
       setConfirm(false)
     }

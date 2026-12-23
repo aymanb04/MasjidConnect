@@ -174,8 +174,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     lukt: [
       'Zegt een leerling dat hij indiende maar zie je niets: kijk of je de juiste klas en opdracht open hebt. Laat hem anders opnieuw indienen.',
+      'Staat er "Niet meer in deze klas" bij een leerling, dan kan je hem geen punten geven. Vraag het bestuur om de klas na te kijken: misschien zit hij in een andere klas, of heeft hij twee accounts.',
     ],
-    keywords: 'beoordelen score cijfer feedback commentaar nakijken',
+    keywords: 'beoordelen score cijfer feedback commentaar nakijken niet meer in deze klas opslaan mislukt',
   },
   {
     id: 'te-laat', category: 'Huiswerk', for: ['teacher', 'student'],
@@ -558,6 +559,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Klik op Uitnodiging sturen. De persoon krijgt een mail om een wachtwoord te kiezen.',
     ],
     letOp: [
+      'Staat er "Bestaat deze persoon al?", kijk dan eerst of die persoon al een account heeft. Twee accounts voor één leerling geven verloren huiswerk en punten.',
       'Volgt een leerling niet alle vakken van zijn groep, haal hem daarna uit de vakken die hij niet volgt (zie "Een leerling in een andere klas zetten").',
       'De hele school in één keer inladen doet MasjidConnect. Bezorg ons de lijst.',
       'Een e-mailadres kan je later niet zelf veranderen. Vraag het aan MasjidConnect.',
@@ -598,7 +600,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     steps: [
       'Ga naar Beheer → tabblad Gebruikers.',
       'Klik op "Nooit ingelogd" om alleen die mensen te zien.',
-      'Bij een leerkracht of iemand van het bestuur: klik op het envelopje (Nieuwe link sturen) → OK.',
+      'Bij een leerkracht of iemand van het bestuur: klik op het envelopje (Nieuwe link sturen) → Ja, sturen.',
       'De persoon krijgt een mail met een link om een wachtwoord te kiezen en in te loggen.',
       'Een lijst nodig? Klik onder de zoekbalk op "Excel" voor een bestand, of op "PDF / afdrukken" en kies daar "Opslaan als PDF". Je krijgt precies wie er op dat moment in de lijst staat.',
       'De e-mail en het telefoonnummer van de ouders (uit het leerlingendossier) staan er enkel in als je eerst "Met contactgegevens ouders" aanvinkt.',
@@ -776,8 +778,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     letOp: [
       'Klik je op "Later", dan komt de melding terug de volgende keer dat je de app opent.',
+      'Onder Rapporten zie je bij elk rapport "Nog te bekijken" of de dag waarop je het bevestigde.',
     ],
-    keywords: 'rapport bekijken bevestigen melding pop-up ouders',
+    keywords: 'rapport bekijken bevestigen melding pop-up ouders nog te bekijken bekeken op',
   },
   {
     id: 'punten-bekijken', category: 'Voor leerlingen en ouders', for: ['student'],
