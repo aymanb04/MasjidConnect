@@ -204,6 +204,16 @@ after63=$(echo "SELECT count(*) FROM rapport_cards" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/63_eindrapport.sql ) | q >/dev/null || { echo "FAIL  re-applying 63"; exit 1; }
 if [ "$before63" = "$after63" ]; then echo "PASS  63_rollback removes the eindrapport and keeps all $after63 other rapports"; ok63=1
 else echo "FAIL  63_rollback: other rapports $before63 -> $after63"; ok63=0; fi
+echo "── beoordelingen per semester (65)"
+sem65=$(q < scripts/rls-bench/58_scores_per_semester.sql) || { echo "FAIL  58_scores_per_semester.sql"; exit 1; }
+echo "$sem65"
+# The rollback keeps every score of semester 1.
+before65=$(echo "SELECT count(*) FROM category_scores" | q)
+echo "INSERT INTO category_scores (category_id, student_id, semester, score, max_score) SELECT category_id, student_id, 2, 5, 10 FROM category_scores WHERE semester = 1 LIMIT 1" | q >/dev/null
+q < supabase/65_rollback.sql >/dev/null || { echo "FAIL  65_rollback.sql"; exit 1; }
+after65=$(echo "SELECT count(*) FROM category_scores" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/65_scores_per_semester.sql ) | q >/dev/null || { echo "FAIL  re-applying 65"; exit 1; }
+[ "$before65" = "$after65" ] && echo "PASS  65_rollback keeps the $after65 scores of semester 1" || echo "FAIL  65_rollback: $before65 -> $after65 scores"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -266,6 +276,9 @@ echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks p
 echo "$tidy" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure tidy checks (above)"; fail=1; }
 echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy checks printed nothing"; fail=1; }
 [ "$back59" = "t" ]        || { echo "FAIL  migration 60 rollback check (above)"; fail=1; }
+echo "$sem65" | grep -q "^FAIL" && { echo "FAIL  beoordelingen per semester checks (above)"; fail=1; }
+echo "$sem65" | grep -q "^PASS" || { echo "FAIL  beoordelingen per semester checks printed nothing"; fail=1; }
+[ "$before65" = "$after65" ] || { echo "FAIL  65_rollback (above)"; fail=1; }
 echo "$eind" | grep -q "^FAIL" && { echo "FAIL  eindrapport checks (above)"; fail=1; }
 echo "$eind" | grep -q "^PASS" || { echo "FAIL  eindrapport checks printed nothing"; fail=1; }
 [ "$ok63" = "1" ]          || { echo "FAIL  63_rollback (above)"; fail=1; }
