@@ -24,6 +24,7 @@ import {
   SOURCE_LABELS, PRESETS, totalWeight, duplicateAutoSource,
   type GradeSource, type GradeCategory,
 } from '@/lib/grading'
+import { saveSplit, countScores } from '@/lib/grade-split'
 
 type Row = {
   id?: string
@@ -108,9 +109,13 @@ export default function PuntenverdelingPage() {
   const dupe    = duplicateAutoSource(rows.map((r, i) => ({
     id: String(i), name: r.name, source: r.source, weight: Number(r.weight) || 0,
   })) as GradeCategory[])
+  const names   = rows.map(r => r.name.trim().toLowerCase()).filter(Boolean)
+  const twice   = new Set(names).size < names.length
   const blank   = rows.some(r => !r.name.trim())
+  // 0% looks like "counts" but is left out of every rapport.
+  const noWeight = rows.some(r => !(Number(r.weight) > 0))
   const isHundred = Math.abs(total - 100) < 0.01
-  const canSave = canEdit && rows.length > 0 && isHundred && !dupe && !blank
+  const canSave = canEdit && rows.length > 0 && isHundred && !dupe && !blank && !noWeight && !twice
 
   function setRow(i: number, patch: Partial<Row>) {
     setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -128,27 +133,33 @@ export default function PuntenverdelingPage() {
     setSaved(false)
   }
 
+  // The parts as they will be stored.
+  const parts = () => rows.map(r => ({ id: r.id, name: r.name, source: r.source, weight: Number(r.weight) || 0 }))
+  const beoordelingen = (n: number) => `${n} ${n === 1 ? 'ingevulde beoordeling' : 'ingevulde beoordelingen'}`
+
   async function save() {
     if (!canSave) return
     setSaving(true); setErr(null)
-    // Replace wholesale: the set is small and this keeps deletes, renames and
-    // reweights in one step instead of three kinds of diff.
-    const { error: delErr } = await supabase.from('grade_categories').delete().eq('class_id', klasId)
-    if (delErr) { setErr('Opslaan mislukt: ' + delErr.message); setSaving(false); return }
-    const { error: insErr } = await supabase.from('grade_categories').insert(
-      rows.map((r, i) => ({
-        tenant_id: klas.tenant_id, class_id: klasId,
-        name: r.name.trim(), source: r.source, weight: Number(r.weight) || 0, sort_order: i,
-      })),
-    )
-    if (insErr) { setErr('Opslaan mislukt: ' + insErr.message); setSaving(false); return }
+    try {
+      const done = await saveSplit(klas.tenant_id, [klasId], parts(), n =>
+        ask(`Je haalt een onderdeel weg waar al cijfers bij staan. ${beoordelingen(n)} van deze klas ${n === 1 ? 'wordt' : 'worden'} dan verwijderd. Toch opslaan?`))
+      setSaving(false)
+      if (!done) return
+    } catch (e: any) { console.error(e); setErr('Opslaan mislukt: ' + e.message); setSaving(false); return }
     wantsExam.current = false   // saved: the teacher has decided, don't re-propose
-    setSaving(false); setSaved(true)
+    setSaved(true)
     await load()
   }
 
   async function clearAll() {
-    if (!await ask('Puntenverdeling verwijderen? Deze klas gebruikt dan weer het gewone gemiddelde over huiswerk en toetsen.')) return
+    let n = 0
+    try {
+      const { data, error } = await supabase.from('grade_categories').select('id').eq('class_id', klasId)
+      if (error) throw new Error(error.message)
+      n = await countScores((data ?? []).map((c: any) => c.id))
+    } catch (e: any) { console.error(e); setErr('Verwijderen mislukt: ' + e.message); return }
+    if (!await ask('Puntenverdeling verwijderen? Deze klas gebruikt dan weer het gewone gemiddelde over huiswerk en toetsen.' +
+      (n ? `\n\nLet op: ${beoordelingen(n)} van deze klas ${n === 1 ? 'wordt' : 'worden'} mee verwijderd.` : ''))) return
     setSaving(true); setErr(null)
     const { error } = await supabase.from('grade_categories').delete().eq('class_id', klasId)
     if (error) { setErr('Verwijderen mislukt: ' + error.message); setSaving(false); return }
@@ -159,14 +170,12 @@ export default function PuntenverdelingPage() {
     if (copyTo.size === 0) return
     setCopying(true); setErr(null)
     const ids = Array.from(copyTo)
-    const { error: delErr } = await supabase.from('grade_categories').delete().in('class_id', ids)
-    if (delErr) { setErr('Kopiëren mislukt: ' + delErr.message); setCopying(false); return }
-    const payload = ids.flatMap(cid => rows.map((r, i) => ({
-      tenant_id: klas.tenant_id, class_id: cid,
-      name: r.name.trim(), source: r.source, weight: Number(r.weight) || 0, sort_order: i,
-    })))
-    const { error: insErr } = await supabase.from('grade_categories').insert(payload)
-    if (insErr) { setErr('Kopiëren mislukt: ' + insErr.message); setCopying(false); return }
+    try {
+      // Without the ids: those belong to this class; there a part is found by its name.
+      const done = await saveSplit(klas.tenant_id, ids, parts().map(r => ({ ...r, id: undefined })), n =>
+        ask(`In de gekozen klassen vallen onderdelen weg waar al cijfers bij staan. ${beoordelingen(n)} ${n === 1 ? 'wordt' : 'worden'} dan verwijderd. Toch kopiëren?`))
+      if (!done) { setCopying(false); return }
+    } catch (e: any) { console.error(e); setErr('Kopiëren mislukt: ' + e.message); setCopying(false); return }
     setCopying(false); setCopyTo(new Set())
     toast(`Puntenverdeling gekopieerd naar ${ids.length} klas${ids.length === 1 ? '' : 'sen'}.`, 'success')
   }
@@ -308,11 +317,13 @@ export default function PuntenverdelingPage() {
         </div>
       )}
 
-      {(dupe || blank || (!isHundred && rows.length > 0)) && (
+      {(dupe || blank || twice || noWeight || (!isHundred && rows.length > 0)) && (
         <div className="card p-3 mb-4 flex items-start gap-2 bg-amber-50 border-amber-200">
           <AlertTriangle size={15} className="text-amber-600 flex-shrink-0 mt-0.5"/>
           <div className="text-xs text-amber-800 space-y-0.5">
             {blank && <p>Geef elk onderdeel een naam.</p>}
+            {twice && <p>Twee onderdelen hebben dezelfde naam. Geef ze elk een eigen naam.</p>}
+            {noWeight && <p>Geef elk onderdeel meer dan 0%, of haal het weg. Met 0% telt het niet mee.</p>}
             {dupe && <p>“{SOURCE_LABELS[dupe]}” staat er twee keer in. Kies die bron maar één keer.</p>}
             {!isHundred && <p>De percentages moeten samen precies 100% zijn.</p>}
           </div>
@@ -344,7 +355,7 @@ export default function PuntenverdelingPage() {
           </p>
           <p className="text-xs text-gray-500 mb-3">
             Sla eerst op. De gekozen klassen krijgen exact deze verdeling; een bestaande
-            verdeling daar wordt vervangen.
+            verdeling daar wordt vervangen. Cijfers bij een onderdeel met dezelfde naam blijven staan.
           </p>
           <div className="max-h-56 overflow-y-auto divide-y divide-border border border-border rounded-lg mb-3">
             {siblings.map(s => (
@@ -360,7 +371,7 @@ export default function PuntenverdelingPage() {
               </label>
             ))}
           </div>
-          <button onClick={copyToClasses} disabled={copyTo.size === 0 || copying}
+          <button onClick={copyToClasses} disabled={copyTo.size === 0 || copying || !canSave}
             className="btn-secondary text-xs py-1.5 px-3 disabled:opacity-40">
             {copying ? <Loader2 size={13} className="animate-spin"/> : <Copy size={13}/>}
             Kopiëren naar {copyTo.size} klas{copyTo.size === 1 ? '' : 'sen'}
