@@ -7,7 +7,7 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { withContacts } from '@/lib/profile-contacts'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, getSubmissionStatusBadge, isHandedInViaApp } from '@/lib/utils'
+import { getDeadlineLabel, getSubmissionStatusBadge, handedInSomething, isHandedInViaApp } from '@/lib/utils'
 import { ArrowLeft, FileText, BookOpen, Users, Plus, Clock, GraduationCap, Mail, BarChart2, X, Loader2, SlidersHorizontal, ListChecks } from 'lucide-react'
 import Link from 'next/link'
 import { ClassLessonTimes } from '@/components/features/classes/LessonTimes'
@@ -83,7 +83,7 @@ export default function KlasDetailPage() {
     if (profile!.role === 'student') {
       const [{ data: subs, error: subsErr }, { data: exams, error: examsErr }, { data: classTests, error: testsErr }] = await Promise.all([
         a?.length
-          ? supabase.from('submissions').select('*').eq('student_id', profile!.id).in('assignment_id', a.map((x: any) => x.id))
+          ? supabase.from('submissions').select('*, submission_files(id)').eq('student_id', profile!.id).in('assignment_id', a.map((x: any) => x.id))
           : Promise.resolve({ data: [] as any[], error: null }),
         supabase.from('exam_scores').select('*').eq('class_id', klasId as string).eq('student_id', profile!.id),
         supabase.from('class_tests').select('id, title, max_score, test_date').eq('class_id', klasId as string).order('test_date', { ascending: true }),
@@ -92,7 +92,7 @@ export default function KlasDetailPage() {
       const pupilErr = subsErr || examsErr || testsErr
       if (pupilErr) { console.error(pupilErr); setLoadErr(pupilErr); setLoading(false); return }
       const map: Record<string, any> = {}
-      subs?.forEach((s: any) => { map[s.assignment_id] = s })
+      subs?.forEach((s: any) => { if (s.status !== 'submitted' || handedInSomething(s)) map[s.assignment_id] = s })
       setMySubmissions(map)
       setMyExamScores(exams ?? [])
 

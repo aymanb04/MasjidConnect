@@ -643,6 +643,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     letOp: [
       'Haal je een leerling uit een klas, dan ziet hij het huiswerk en de punten van die klas niet meer.',
       'Verandert een leerling van groep, verplaats hem dan voor elk vak.',
+      'Punten uit de oude klas tellen niet mee op een rapport dat je daarna maakt. Verplaats dus liefst nadat het rapport van het semester gepubliceerd is.',
     ],
     keywords: 'verplaatsen andere groep klas wisselen vak uitschrijven',
   },

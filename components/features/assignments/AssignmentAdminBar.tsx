@@ -47,7 +47,7 @@ export default function AssignmentAdminBar({ assignment, submissions, perStudent
   const [mode, setMode]       = useState<'idle' | 'edit' | 'confirm'>('idle')
   const [busy, setBusy]       = useState(false)
   const [error, setError]     = useState('')
-  const [form, setForm]       = useState({
+  const fromAssignment = () => ({
     title:       assignment.title ?? '',
     description: assignment.description ?? '',
     due_date:    toLocalInput(assignment.due_date),
@@ -57,6 +57,9 @@ export default function AssignmentAdminBar({ assignment, submissions, perStudent
     in_app:      !!(assignment.allow_file_submission || assignment.allow_text_submission),
     is_published: !!assignment.is_published,
   })
+  const [form, setForm]       = useState(fromAssignment)
+  // What the server found when it refused: more than this page knew about.
+  const [found, setFound]     = useState<{ submissions: number; files: number; grades: number } | null>(null)
   // Voor wie. Wordt bij het openen van het formulier gevuld vanuit de klaslijst.
   const wasPerStudent = perStudentRows.length > 0
   const [perStudent, setPerStudent] = useState(wasPerStudent)
@@ -67,7 +70,7 @@ export default function AssignmentAdminBar({ assignment, submissions, perStudent
     if (mode !== 'edit') return
     setPerStudent(wasPerStudent)
     setPicked(new Set(perStudentRows.map(r => r.student_id)))
-    setForm(p => ({ ...p, is_published: !!assignment.is_published }))
+    setForm(fromAssignment()); setError('')   // not what an earlier, cancelled edit left behind
     async function loadClass() {
       const { data, error } = await supabase
         .from('class_students')
@@ -83,9 +86,9 @@ export default function AssignmentAdminBar({ assignment, submissions, perStudent
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
 
-  const submissionCount = submissions.length
-  const fileCount  = submissions.reduce((n, s) => n + (s.submission_files?.length ?? 0), 0)
-  const gradeCount = submissions.filter(s => s.submission_feedback?.[0]?.score != null).length
+  const submissionCount = found?.submissions ?? submissions.length
+  const fileCount  = found?.files ?? submissions.reduce((n, s) => n + (s.submission_files?.length ?? 0), 0)
+  const gradeCount = found?.grades ?? submissions.filter(s => s.submission_feedback?.[0]?.score != null).length
   const wasInApp = !!(assignment.allow_file_submission || assignment.allow_text_submission)
   const scoreChanged = String(assignment.max_score ?? '') !== form.max_score
 
@@ -204,10 +207,11 @@ export default function AssignmentAdminBar({ assignment, submissions, perStudent
     const res = await fetch('/api/assignment/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ assignmentId: assignment.id }),
+      body: JSON.stringify({ assignmentId: assignment.id, seen: { submissions: submissionCount, files: fileCount, grades: gradeCount } }),
     })
     const body = await res.json().catch(() => ({}))
     if (!res.ok) {
+      if (body.found) setFound(body.found)
       setError(body.error ?? 'Verwijderen mislukt.')
       setBusy(false)
       return
@@ -222,7 +226,7 @@ export default function AssignmentAdminBar({ assignment, submissions, perStudent
           className="text-xs text-gray-500 hover:text-primary-700 flex items-center gap-1.5 transition-colors">
           <Pencil size={13} /> Bewerken
         </button>
-        <button onClick={() => { setMode('confirm'); setError('') }}
+        <button onClick={() => { setMode('confirm'); setError(''); setFound(null); onSaved() }}
           className="text-xs text-gray-400 hover:text-red-600 flex items-center gap-1.5 ml-auto transition-colors">
           <Trash2 size={13} /> Verwijderen
         </button>

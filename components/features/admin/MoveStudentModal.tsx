@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ask } from '@/lib/ask'
 import { supabase } from '@/lib/supabase/singleton'
 import { X, Loader2, Plus, Trash2, ArrowLeftRight, CheckCircle2 } from 'lucide-react'
 import { useScrollLock } from '@/lib/hooks/useScrollLock'
@@ -115,13 +116,32 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
   }
 
   async function handleSave() {
-    if (toAdd.length === 0 && toRemove.size === 0) { onClose(); return }
-    setSaving(true)
+    // A class still standing in the list counts too: "Toevoegen" is easy to miss,
+    // and the pupil then left the old class without getting the new one.
+    const adding = addSelect && !toAdd.includes(addSelect) ? [...toAdd, addSelect] : toAdd
+    if (adding.length === 0 && toRemove.size === 0) { onClose(); return }
+    if (toRemove.size > 0 && toRemove.size >= currentClasses.length && adding.length === 0
+        && !await ask(`${student.first_name} zit daarna in geen enkele klas meer. Toch doorgaan?`)) return
+    setSaving(true); setError('')
 
     // These calls never throw — supabase-js returns { data, error } — so the
     // try/catch that used to wrap them was dead code and this modal showed
     // "Opgeslagen!" even when RLS refused every write. Check each result.
     try {
+      // Add first: if something fails halfway, the pupil is in one class too many, never in none
+      if (adding.length > 0) {
+        const { error } = await supabase.from('class_students')
+          .upsert(
+            adding.map(classId => ({ class_id: classId, student_id: student.id })),
+            { onConflict: 'class_id,student_id', ignoreDuplicates: true }
+          )
+        if (error) {
+          console.error(error)
+          setError('Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
+          return
+        }
+      }
+
       // Remove enrollments
       for (const classId of Array.from(toRemove)) {
         const { error } = await supabase.from('class_students')
@@ -135,21 +155,6 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
         }
       }
 
-      // Add new enrollments
-      if (toAdd.length > 0) {
-        const { error } = await supabase.from('class_students')
-          .upsert(
-            toAdd.map(classId => ({ class_id: classId, student_id: student.id })),
-            { onConflict: 'class_id,student_id', ignoreDuplicates: true }
-          )
-        if (error) {
-          console.error(error)
-          setError('Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.')
-          return
-        }
-      }
-
-      setError('')
       setDone(true)
       setTimeout(() => { onSaved(); onClose() }, 1200)
     } finally {
@@ -159,7 +164,7 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
 
   const pendingAdd = availableClasses.filter(c => toAdd.includes(c.id))
   const allAvailableForDropdown = availableClasses.filter(c => !toAdd.includes(c.id))
-  const hasChanges = toAdd.length > 0 || toRemove.size > 0
+  const hasChanges = toAdd.length > 0 || toRemove.size > 0 || !!addSelect
 
   return (
     <div className="modal-overlay z-50 bg-black/40 backdrop-blur-sm">
@@ -309,6 +314,12 @@ export function MoveStudentModal({ student, tenantId, onClose, onSaved }: Props)
               </div>
             )}
           </div>
+        )}
+
+        {toRemove.size > 0 && !done && (
+          <p className="mx-6 mb-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
+            Punten uit een klas die je verwijdert, tellen niet mee op een rapport dat je daarna maakt. Ze blijven wel bewaard.
+          </p>
         )}
 
         {error && !done && (

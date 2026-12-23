@@ -357,7 +357,7 @@ export default function BeheerPage() {
                             </div>
                             <span className="text-sm text-gray-700 flex-1">{s.first_name} {s.last_name}</span>
                             <button
-                              onClick={() => removeStudentFromClass(klas.id, s.id)}
+                              onClick={async () => { if (await ask(`${s.first_name} ${s.last_name} uit ${klas.name} verwijderen?\nDe punten in deze klas blijven bewaard, maar tellen niet mee op een rapport dat je daarna maakt.`)) removeStudentFromClass(klas.id, s.id) }}
                               className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-400 transition-all"
                               title="Verwijder uit klas"
                             >

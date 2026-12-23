@@ -43,7 +43,8 @@ export async function loadWeek(tenantId: string, weekStart: Date): Promise<WeekR
       .select('starts_on, ends_on, audience, group_id').in('tenant_id', ids).eq('is_closure', true)
       .lte('starts_on', to).gte('ends_on', from).order('id').range(a, b)),
     readAll<WeekInput['sessions'][number]>(classIds, (ids, a, b) => supabase.from('attendance_sessions')
-      .select('id, class_id, session_date').in('class_id', ids)
+      .select('id, class_id, session_date, attendance_records!inner(id)').in('class_id', ids)   // a list without marks is not taken
+      .limit(1, { referencedTable: 'attendance_records' })
       .gte('session_date', dayKey(subDays(weekStart, LOOK_BACK_DAYS))).lte('session_date', to).order('id').range(a, b)),
     readAll<{ class_id: string }>(classIds, (ids, a, b) => supabase.from('assignments')
       .select('class_id').in('class_id', ids).eq('is_published', true)
