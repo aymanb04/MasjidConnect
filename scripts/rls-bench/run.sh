@@ -188,6 +188,22 @@ q < supabase/62_rollback.sql >/dev/null || { echo "FAIL  62_rollback.sql"; exit 
 gone62=$(echo "SELECT count(*) = 0 FROM information_schema.columns WHERE table_schema='public' AND table_name='school_years' AND column_name='semester2_start'" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/62_semester2_start.sql ) | q >/dev/null || { echo "FAIL  re-applying 62"; exit 1; }
 [ "$gone62" = "t" ] && echo "PASS  62_rollback removes the column" || echo "FAIL  62_rollback leaves the column"
+echo "── eindrapport (63)"
+# 58 was re-applied above and put its own list of kinds back.
+( echo "SET check_function_bodies = off;"; cat supabase/63_eindrapport.sql ) | q >/dev/null || { echo "FAIL  re-applying 63"; exit 1; }
+eind=$(q < scripts/rls-bench/56_eindrapport.sql) || { echo "FAIL  56_eindrapport.sql"; exit 1; }
+echo "$eind"
+# The rollback removes eindrapporten and nothing else, also when there are some.
+before63=$(echo "SELECT count(*) FROM rapport_cards" | q)
+q <<'SQL' >/dev/null || { echo "FAIL  seeding an eindrapport for the 63 probe"; exit 1; }
+INSERT INTO rapport_cards (tenant_id, student_id, school_year_id, semester, kind)
+  SELECT tenant_id, student_id, school_year_id, 2, 'eind' FROM rapport_cards WHERE kind = 'cijfer' LIMIT 1;
+SQL
+q < supabase/63_rollback.sql >/dev/null || { echo "FAIL  63_rollback.sql"; exit 1; }
+after63=$(echo "SELECT count(*) FROM rapport_cards" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/63_eindrapport.sql ) | q >/dev/null || { echo "FAIL  re-applying 63"; exit 1; }
+if [ "$before63" = "$after63" ]; then echo "PASS  63_rollback removes the eindrapport and keeps all $after63 other rapports"; ok63=1
+else echo "FAIL  63_rollback: other rapports $before63 -> $after63"; ok63=0; fi
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -250,6 +266,9 @@ echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks p
 echo "$tidy" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure tidy checks (above)"; fail=1; }
 echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy checks printed nothing"; fail=1; }
 [ "$back59" = "t" ]        || { echo "FAIL  migration 60 rollback check (above)"; fail=1; }
+echo "$eind" | grep -q "^FAIL" && { echo "FAIL  eindrapport checks (above)"; fail=1; }
+echo "$eind" | grep -q "^PASS" || { echo "FAIL  eindrapport checks printed nothing"; fail=1; }
+[ "$ok63" = "1" ]          || { echo "FAIL  63_rollback (above)"; fail=1; }
 echo "$sem62" | grep -q "^FAIL" && { echo "FAIL  semester 2 checks (above)"; fail=1; }
 echo "$sem62" | grep -q "^PASS" || { echo "FAIL  semester 2 checks printed nothing"; fail=1; }
 [ "$gone62" = "t" ]        || { echo "FAIL  62_rollback (above)"; fail=1; }

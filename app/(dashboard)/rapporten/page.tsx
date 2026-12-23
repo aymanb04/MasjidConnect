@@ -8,7 +8,8 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { computeRapportLines, recalculateCard, SkipError, findMissingParts, countIncompleteCards, readAll } from '@/lib/rapport'
 import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
-import { seenFor, type SeenRow } from '@/lib/rapport-seen'
+import { seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
+import { computeYearLines } from '@/lib/rapport-year'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { formatDate } from '@/lib/utils'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
@@ -243,11 +244,13 @@ export default function RapportenPage() {
 
     // Work the scores out before writing anything. (Dagelijks werk rapports
     // are made by migration 59's rapport_doelen_ensure, never here.)
-    const { level, lines: computed } = await computeRapportLines(studentId, year.id, semester)
+    const { level, lines: computed } = kind === 'eind'
+      ? await computeYearLines(studentId, year.id)
+      : await computeRapportLines(studentId, year.id, semester)
     const lines = computed.map(l => ({ ...l, comment: '' }))
 
     const { data: card, error } = await supabase.from('rapport_cards').insert({
-      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester, kind: 'cijfer',
+      tenant_id: tid, student_id: studentId, school_year_id: year.id, semester, kind,
       status: 'draft', level_snapshot: level, generated_by: profile!.id,
     }).select('id').single()
     if (error) throw new Error(`rapport aanmaken mislukt: ${error.message}`)
@@ -280,7 +283,10 @@ export default function RapportenPage() {
   }
 
   async function handleBulk() {
-    if (!await ask(mode === 'mark'
+    if (!await ask(kind === 'eind'
+      ? 'Eindrapporten aanmaken voor alle leerlingen? Dit kan zodra hun rapporten van semester 1 en 2 gepubliceerd zijn.' +
+        (mode === 'mark' ? ' Daarna kiest elke leerkracht per vak een beoordeling voor het jaar.' : ' Het eindresultaat is het gemiddelde van de twee semesters.')
+      : mode === 'mark'
       ? 'Rapporten aanmaken voor alle leerlingen zonder rapport? Daarna kiest elke leerkracht per vak een beoordeling.'
       : 'Rapporten aanmaken voor alle leerlingen zonder rapport? Scores worden automatisch ingevuld (aanpasbaar).')) return
     // A pupil without classes this year is expected (skipped); anything else is
@@ -295,14 +301,14 @@ export default function RapportenPage() {
   async function handleRecalcAll() {
     if (!year) return
     if (!await ask(
-      `De scores van ${drafts.length} ${drafts.length === 1 ? 'concept' : 'concepten'} opnieuw berekenen uit de puntenlijst?
+      `De scores van ${drafts.length} ${drafts.length === 1 ? 'concept' : 'concepten'} opnieuw berekenen uit de ${kind === 'eind' ? 'rapporten van semester 1 en 2' : 'puntenlijst'}?
 
 ` +
       'Commentaar blijft staan. Een score die iemand met de hand heeft aangepast, wordt overschreven. ' +
       'Gepubliceerde rapporten veranderen niet.'
     )) return
     await runBulk('bijgewerkt', drafts, s => recalculateCard({
-      id: cards[s.id].id, student_id: s.id, school_year_id: year.id, semester, status: 'draft',
+      id: cards[s.id].id, student_id: s.id, school_year_id: year.id, semester, status: 'draft', kind,
     }))
   }
 
@@ -317,7 +323,8 @@ export default function RapportenPage() {
     // Scores worked out without a part of the puntenverdeling (usually the exam).
     let partialCards = 0, partialErr = false
     try {
-      partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester }))))
+      // (An eindrapport takes over the semester results; they were checked there.)
+      if (kind === 'cijfer') partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester }))))
     } catch (e) { console.error(e); partialErr = true }
     if (!await ask(
       `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
@@ -449,7 +456,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
           {/* Semester toggle */}
           <div className="flex items-center gap-2 mb-4">
             {([1, 2] as const).map(s => (
-              <button key={s} onClick={() => setSemester(s)}
+              <button key={s} onClick={() => { setSemester(s); if (s === 1 && kind === 'eind') setKind('cijfer') }}
                 className={semester === s ? 'btn-primary text-sm' : 'btn-secondary text-sm'}>
                 Semester {s}
               </button>
@@ -466,7 +473,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
               <div className="card divide-y divide-border">
                 {myCards.map(c => (
                   <Link key={c.id} href={`/rapporten/${c.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors">
-                    <span className="font-medium text-gray-800">{c.kind === 'doelen' ? `Rapport dagelijks werk ${semester}` : `Rapport semester ${semester}`}</span>
+                    <span className="font-medium text-gray-800">{cardTitle({ kind: c.kind ?? 'cijfer', semester })}</span>
                     {/* "Gepubliceerd" meant nothing to a pupil (they only ever see
                         published ones). Now: still to look at, or when they confirmed. */}
                     <span className="flex items-center gap-2">{pupilBadge(c)}<ChevronRight size={16} className="text-gray-300" /></span>
@@ -477,9 +484,9 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
           ) : (
             /* ── Staff view: student list + generate/open ── */
             <>
-              {(hasGoals || kind === 'doelen') && (
+              {(hasGoals || kind === 'doelen' || semester === 2) && (
                 <div role="radiogroup" aria-label="Soort rapport" className="inline-flex rounded-lg border border-border overflow-hidden mb-4">
-                  {(['cijfer', 'doelen'] as const).map(k => (
+                  {(['cijfer', 'doelen', 'eind'] as const).filter(k => k === 'cijfer' || (k === 'eind' ? semester === 2 : hasGoals || kind === 'doelen')).map(k => (
                     <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={bulkRunning}
                       onClick={() => { setBulkReport(null); setErr(null); setKind(k) }}
                       className={`text-sm px-3 py-1.5 ${kind === k ? 'bg-primary-600 text-white font-medium' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
@@ -504,6 +511,17 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                       </div>
                     </>
                   )}
+                </div>
+              )}
+
+              {kind === 'eind' && (
+                <div className="card px-4 py-3 mb-4 text-xs text-gray-500">
+                  <p className="text-sm font-medium text-gray-800 mb-1">Het hele jaar op één rapport</p>
+                  Per vak: semester 1, semester 2 en het eindresultaat.{' '}
+                  {mode === 'mark'
+                    ? 'De leerkracht kiest de beoordeling voor het jaar.'
+                    : 'Het eindresultaat is het gemiddelde van de twee semesters. Heeft een vak maar één semester, dan telt dat.'}{' '}
+                  Kan pas als de rapporten van semester 1 en 2 van de leerling gepubliceerd zijn.
                 </div>
               )}
 
@@ -558,14 +576,14 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                       <Loader2 size={14} className="animate-spin" /> Bezig… {bulkProgress.done} van {bulkProgress.total}
                     </span>
                   )}
-                  {!bulkRunning && kind === 'cijfer' && students.some(s => !cards[s.id]) && (
+                  {!bulkRunning && kind !== 'doelen' && students.some(s => !cards[s.id]) && (
                     <button onClick={handleBulk} className="btn-secondary text-sm flex items-center gap-1.5">
                       <Sparkles size={14} /> Genereer voor alle leerlingen zonder rapport
                     </button>
                   )}
-                  {!bulkRunning && drafts.length > 0 && kind === 'cijfer' && (
+                  {!bulkRunning && drafts.length > 0 && kind !== 'doelen' && (
                     <button onClick={handleRecalcAll} className="btn-secondary text-sm flex items-center gap-1.5"
-                      title="Haal de scores van alle concepten opnieuw uit de puntenlijst">
+                      title={kind === 'eind' ? 'Neem de resultaten van semester 1 en 2 opnieuw over' : 'Haal de scores van alle concepten opnieuw uit de puntenlijst'}>
                       <RefreshCw size={14} /> Scores bijwerken ({drafts.length})
                     </button>
                   )}
@@ -644,7 +662,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                               {statusBadge(card.status)}
                               <Link href={`/rapporten/${card.id}`} className="btn-secondary text-xs">Openen</Link>
                             </>
-                          ) : isAdmin && kind === 'cijfer' ? (
+                          ) : isAdmin && kind !== 'doelen' ? (
                             <button onClick={() => handleGenerate(s.id)} disabled={busy === s.id}
                               className="btn-primary text-xs flex items-center gap-1.5">
                               {busy === s.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} Genereren

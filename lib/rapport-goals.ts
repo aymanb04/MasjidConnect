@@ -9,11 +9,12 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { readAll } from '@/lib/rapport'
 import type { MarkKey } from '@/lib/rapport-marks'
 
-export type RapportKind = 'cijfer' | 'doelen'
+export type RapportKind = 'cijfer' | 'doelen' | 'eind'   // 'eind': lib/rapport-year
 
 export const KIND_LABEL: Record<RapportKind, string> = {
   cijfer: 'Cijferrapport',
   doelen: 'Dagelijks werk',
+  eind: 'Eindrapport',
 }
 
 export interface Goal { id: string; class_id: string; semester: 1 | 2; position: number; text: string }

@@ -140,15 +140,18 @@ export async function computeRapportLines(
  * again, a class the pupil joined since gets a line, and a class they left loses
  * its line unless a teacher already wrote a comment on it. Comments are never
  * touched. A score typed in by hand IS overwritten -- callers must say so.
+ * An eindrapport is worked out again from the two semester rapports.
  */
 export async function recalculateCard(
-  card: { id: string; student_id: string; school_year_id: string; semester: 1 | 2; status: string },
+  card: { id: string; student_id: string; school_year_id: string; semester: 1 | 2; status: string; kind?: string },
 ): Promise<{ updated: number; added: number; removed: number }> {
   // RLS lets an admin edit lines on a published card too; a family may already
   // have read it, so never change one behind their back.
   if (card.status !== 'draft') throw new Error('dit rapport is al gepubliceerd')
   const supabase = getSupabase()
-  const { level, lines } = await computeRapportLines(card.student_id, card.school_year_id, card.semester)
+  const { level, lines } = card.kind === 'eind'
+    ? await (await import('@/lib/rapport-year')).computeYearLines(card.student_id, card.school_year_id)
+    : await computeRapportLines(card.student_id, card.school_year_id, card.semester)
 
   const { data: existing, error: exErr } = await supabase.from('rapport_lines')
     .select('id, class_id, comment').eq('rapport_card_id', card.id)
@@ -161,8 +164,8 @@ export async function recalculateCard(
   for (const l of lines) {
     const old = have.get(l.class_id)
     if (old) {
-      const { error } = await supabase.from('rapport_lines')
-        .update({ result: l.result, subject_snapshot: l.subject_snapshot }).eq('id', old.id)
+      const { class_id: _same, ...values } = l
+      const { error } = await supabase.from('rapport_lines').update(values).eq('id', old.id)
       if (error) throw new Error(`score bijwerken mislukt: ${error.message}`)
       updated++
     } else {

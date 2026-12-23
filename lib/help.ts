@@ -416,6 +416,23 @@ export const HELP_ARTICLES: HelpArticle[] = [
     keywords: 'lesdoelen dagelijks werk rapport doelen bereikt beoordeling per leerling overzicht raster rest goed onvoldoende commentaar afronden',
   },
   {
+    id: 'eindrapport', category: 'Rapport', for: ['teacher', 'admin'],
+    title: 'Het eindrapport maken',
+    intro: 'Het eindrapport zet het hele jaar op één blad: per vak semester 1, semester 2 en het eindresultaat.',
+    steps: [
+      'Publiceer eerst de rapporten van semester 1 en semester 2.',
+      'Bestuur: Rapporten → Semester 2 → Eindrapport → "Genereer voor alle leerlingen zonder rapport".',
+      'Leerkracht: open het eindrapport van een leerling en schrijf je commentaar bij je vak. Werkt je school met beoordelingen, kies dan ook de beoordeling voor het jaar en klik op Afronden.',
+      'Bestuur: klik op "Alles publiceren" en daarna op Afdrukken.',
+    ],
+    letOp: [
+      'Bij scores is het eindresultaat het gemiddelde van de twee semesters; elk semester telt even zwaar. Bij beoordelingen kiest de leerkracht zelf.',
+      'Kwam een leerling pas in het tweede semester, dan telt alleen dat semester.',
+      'Wissel je nog iets op een semesterrapport, klik dan bij de concepten van het eindrapport op "Scores bijwerken".',
+    ],
+    keywords: 'eindrapport jaarrapport einde schooljaar gemiddelde semester 1 en 2',
+  },
+  {
     id: 'rapport-terug', category: 'Rapport', for: ['admin'],
     title: 'Een gepubliceerd rapport nog aanpassen',
     steps: [
@@ -808,7 +825,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     title: 'Je rapport bekijken en afdrukken',
     steps: [
       'Ga naar Rapporten en kies het semester.',
-      'Klik op "Rapport semester 1" (of 2).',
+      'Klik op "Rapport semester 1" (of 2). Het eindrapport staat bij semester 2.',
       'Klik op "Afdrukken / PDF" om het af te drukken of als PDF te bewaren.',
     ],
     letOp: [

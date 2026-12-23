@@ -11,9 +11,9 @@ import RapportDocument from '@/components/features/rapport/RapportDocument'
 import { ScrollX } from '@/components/ui/ScrollX'
 import { ArrowLeft, Printer, Loader2, CheckCircle2, Undo2, Save, Lock, RefreshCw, CircleCheck } from 'lucide-react'
 import { recalculateCard, findMissingParts, type MissingParts } from '@/lib/rapport'
-import { MARKS, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
+import { MARKS, markLabel, needsComment, hasComment, lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-marks'
 import { loadGoals, loadGoalMarks, goalLineProblem, goalsForLine, type Goal, type GoalMark, type RapportKind } from '@/lib/rapport-goals'
-import { confirmSeen, seenFor, type SeenRow } from '@/lib/rapport-seen'
+import { confirmSeen, seenFor, cardTitle, type SeenRow } from '@/lib/rapport-seen'
 import { format } from 'date-fns'
 import { nl } from 'date-fns/locale'
 
@@ -21,6 +21,7 @@ type Line = {
   id: string; class_id: string; subject_snapshot: string | null
   result: number | null; comment: string | null
   mark: string | null; done_at: string | null
+  s1_result: number | null; s2_result: number | null; s1_mark: string | null; s2_mark: string | null   // eindrapport only
 }
 type Card = {
   id: string; tenant_id: string; student_id: string; school_year_id: string
@@ -87,7 +88,7 @@ export default function RapportCardPage() {
     }
 
     const [{ data: ln, error: lnErr }, { data: st, error: stErr }, { data: tn, error: tnErr }, { data: yr, error: yrErr }] = await Promise.all([
-      supabase.from('rapport_lines').select('id, class_id, subject_snapshot, result, comment, mark, done_at')
+      supabase.from('rapport_lines').select('id, class_id, subject_snapshot, result, comment, mark, done_at, s1_result, s2_result, s1_mark, s2_mark')
         .eq('rapport_card_id', c.id).order('subject_snapshot'),
       supabase.from('profiles').select('first_name, last_name').eq('id', c.student_id).maybeSingle(),
       supabase.from('tenants').select('name, address, city, email, logo_url, logo_bg').eq('id', c.tenant_id).maybeSingle(),
@@ -130,7 +131,7 @@ export default function RapportCardPage() {
     // Only for the subjects this person may edit: a teacher can't read the scores
     // of a colleague's class, so those would look "missing". Never blocks the page.
     setMissing(new Map()); setMissingErr(false)
-    if (c.status === 'draft' && mine.size && c.kind !== 'doelen') {
+    if (c.status === 'draft' && mine.size && c.kind === 'cijfer') {
       try {
         const found = await findMissingParts([{ id: c.id, student_id: c.student_id, school_year_id: c.school_year_id, semester: c.semester }], mine)
         setMissing(found.get(c.id) ?? new Map())
@@ -148,6 +149,7 @@ export default function RapportCardPage() {
 
   const markMode = card?.mode === 'mark'
   const doelen = card?.kind === 'doelen'
+  const eind = card?.kind === 'eind'
   const goalsOf = (l: Line) => goals.filter(g => g.class_id === l.class_id)
   const marksOf = (l: Line) => goalMarks.filter(m => m.rapport_line_id === l.id)
   const doelenProblem = (l: Line) => goalLineProblem(goalsOf(l), marksOf(l), l.comment)
@@ -214,7 +216,9 @@ export default function RapportCardPage() {
   // The card's scores are a snapshot from the day it was made.
   async function recalc() {
     if (!card) return
-    if (!await ask(markMode
+    if (!await ask(eind
+      ? 'De resultaten van semester 1 en 2 opnieuw overnemen? Commentaar en gekozen beoordelingen blijven staan; een eindresultaat dat met de hand is aangepast, wordt overschreven. Niet-opgeslagen wijzigingen gaan verloren.'
+      : markMode
       ? 'Puntenlijst-percentages opnieuw berekenen? Beoordelingen en commentaar blijven staan. Niet-opgeslagen wijzigingen gaan verloren.'
       : 'Scores opnieuw berekenen uit de puntenlijst? Commentaar blijft staan; een score die met de hand is aangepast, wordt overschreven. Niet-opgeslagen wijzigingen gaan verloren.')) return
     setSaving(true); setSaveMsg(null)
@@ -335,6 +339,7 @@ export default function RapportCardPage() {
   const schoolLines = tenant ? [tenant.address, tenant.city, tenant.email].filter(Boolean) : []
   const docLines = lines.map(l => ({
     subjectNl: l.subject_snapshot ?? '', result: l.result ?? null, comment: l.comment ?? '', mark: l.mark,
+    s1: { result: l.s1_result, mark: l.s1_mark }, s2: { result: l.s2_result, mark: l.s2_mark },
   }))
   const showEditor = !isOwner && (isAdmin || editable.size > 0) && !doelen
   const goalSubjects = doelen && card ? lines.map(l => ({
@@ -350,7 +355,7 @@ export default function RapportCardPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{studentName}</h1>
-            <p className="page-subtitle">{doelen ? 'Rapport dagelijks werk' : 'Rapport semester'} {card.semester} · {yearName}</p>
+            <p className="page-subtitle">{cardTitle(card)} · {yearName}</p>
           </div>
           <div className="flex items-center gap-2">
             {card.status === 'published'
@@ -413,8 +418,8 @@ export default function RapportCardPage() {
               ? <div className="flex items-center gap-2">
                 {isAdmin && (
                   <button onClick={recalc} disabled={saving} className="btn-secondary text-xs flex items-center gap-1.5"
-                    title="Haal de scores opnieuw uit de puntenlijst">
-                    <RefreshCw size={12} /> {markMode ? 'Puntenlijst bijwerken' : 'Scores bijwerken'}
+                    title={eind ? 'Neem de resultaten van semester 1 en 2 opnieuw over' : 'Haal de scores opnieuw uit de puntenlijst'}>
+                    <RefreshCw size={12} /> {eind ? 'Semesters overnemen' : markMode ? 'Puntenlijst bijwerken' : 'Scores bijwerken'}
                   </button>
                 )}
                 <button onClick={saveChanges} disabled={saving} className="btn-primary text-xs flex items-center gap-1.5">
@@ -440,12 +445,15 @@ export default function RapportCardPage() {
               const editableLine = canEditLine(l)
               if (markMode) return (
                 <MarkLineEditor key={l.id} line={l} editable={editableLine} saving={saving}
-                  draft={card.status === 'draft'} missing={missing.get(l.class_id)?.missing ?? []}
+                  draft={card.status === 'draft'} missing={missing.get(l.class_id)?.missing ?? []} hint={eind ? semesterHint(l, true) : undefined}
                   onChange={patch => editMarkLine(l.id, patch)} onDone={done => setDone(l, done)} />
               )
               return (
                 <div key={l.id} className="px-4 py-3 grid grid-cols-1 md:grid-cols-[160px_100px_1fr] gap-3 items-start">
-                  <div className="font-medium text-sm text-gray-800 pt-1.5">{l.subject_snapshot}</div>
+                  <div className="pt-1.5">
+                    <div className="font-medium text-sm text-gray-800">{l.subject_snapshot}</div>
+                    {eind && <div className="text-[11px] text-gray-500">{semesterHint(l, false)}</div>}
+                  </div>
                   <div>
                     <div className="flex items-center gap-1">
                       <input type="number" min="0" max="100" step="0.1"
@@ -516,10 +524,17 @@ export default function RapportCardPage() {
   )
 }
 
+/** "S1 72% · S2 80%" on an eindrapport line, so whoever fills in the year sees both semesters. */
+function semesterHint(l: Line, marks: boolean): string {
+  const show = (result: number | null, mark: string | null) =>
+    [marks ? markLabel(mark)?.nl : null, result === null ? null : `${Math.round(Number(result) * 10) / 10}%`].filter(Boolean).join(', ') || '–'
+  return `S1: ${show(l.s1_result, l.s1_mark)} · S2: ${show(l.s2_result, l.s2_mark)}`
+}
+
 // One subject in mark mode: the four marks, the gradebook percentage as a hint
 // (staff only, never printed), the comment, and "Afronden".
-function MarkLineEditor({ line: l, editable, saving, draft, missing, onChange, onDone }: {
-  line: Line; editable: boolean; saving: boolean; draft: boolean; missing: string[]
+function MarkLineEditor({ line: l, editable, saving, draft, missing, hint, onChange, onDone }: {
+  line: Line; editable: boolean; saving: boolean; draft: boolean; missing: string[]; hint?: string
   onChange: (patch: Partial<Line>) => void; onDone: (done: boolean) => void
 }) {
   const required = needsComment(l.mark) && !hasComment(l.comment)
@@ -528,7 +543,7 @@ function MarkLineEditor({ line: l, editable, saving, draft, missing, onChange, o
     <div className="px-4 py-3 grid grid-cols-1 md:grid-cols-[160px_1fr] gap-x-3 gap-y-2 items-start">
       <div className="pt-1.5">
         <div className="font-medium text-sm text-gray-800">{l.subject_snapshot}</div>
-        {l.result !== null && l.result !== undefined && (
+        {hint ? <div className="text-[11px] text-gray-500">{hint}</div> : l.result !== null && l.result !== undefined && (
           <div className="text-[11px] text-gray-400">Puntenlijst: {Math.round(Number(l.result) * 10) / 10}%</div>
         )}
         {draft && missing.length > 0 && (
