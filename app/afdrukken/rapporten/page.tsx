@@ -26,7 +26,7 @@ type Card = {
   mode: RapportMode
   kind: RapportKind
 }
-type Line = { id: string; rapport_card_id: string; class_id: string; subject_snapshot: string | null; result: number | null; comment: string | null; mark: string | null }
+type Line = { id: string; rapport_card_id: string; class_id: string; subject_snapshot: string | null; result: number | null; comment: string | null; mark: string | null; s1_result: number | null; s2_result: number | null; s1_mark: string | null; s2_mark: string | null }
 
 const STAFF = ['admin', 'super_admin', 'teacher', 'leerlingenbegeleiding']
 
@@ -79,7 +79,7 @@ export default function RapportenAfdrukkenPage() {
     const params = new URLSearchParams(window.location.search)
     const ids = (params.get('ids') ?? '').split(',').filter(Boolean)
     const semester = Number(params.get('semester'))
-    const kind: RapportKind = params.get('kind') === 'doelen' ? 'doelen' : 'cijfer'
+    const kind: RapportKind = params.get('kind') === 'doelen' ? 'doelen' : params.get('kind') === 'eind' ? 'eind' : 'cijfer'
 
     let list: Card[] = []
     const cols = 'id, student_id, school_year_id, tenant_id, semester, status, level_snapshot, mode, kind'
@@ -101,7 +101,7 @@ export default function RapportenAfdrukkenPage() {
     const cardIds = list.map(c => c.id)
     const [ln, ppl] = await Promise.all([
       inChunks<Line>(cardIds, c => supabase.from('rapport_lines')
-        .select('id, rapport_card_id, class_id, subject_snapshot, result, comment, mark').in('rapport_card_id', c)),
+        .select('id, rapport_card_id, class_id, subject_snapshot, result, comment, mark, s1_result, s2_result, s1_mark, s2_mark').in('rapport_card_id', c)),
       inChunks<any>(Array.from(new Set(list.map(c => c.student_id))), c => supabase.from('profiles')
         .select('id, first_name, last_name').in('id', c)),
     ])
@@ -222,7 +222,8 @@ export default function RapportenAfdrukkenPage() {
             lines={lines
               .filter(l => l.rapport_card_id === c.id)
               .sort((a, b) => (a.subject_snapshot ?? '').localeCompare(b.subject_snapshot ?? '', 'nl'))
-              .map(l => ({ subjectNl: l.subject_snapshot ?? '', result: l.result, comment: l.comment ?? '', mark: l.mark }))}
+              .map(l => ({ subjectNl: l.subject_snapshot ?? '', result: l.result, comment: l.comment ?? '', mark: l.mark,
+                s1: { result: l.s1_result, mark: l.s1_mark }, s2: { result: l.s2_result, mark: l.s2_mark } }))}
             kind={c.kind}
             goalSubjects={c.kind === 'doelen' ? lines
               .filter(l => l.rapport_card_id === c.id)

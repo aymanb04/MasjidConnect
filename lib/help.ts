@@ -271,7 +271,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     letOp: [
       'Een leeg vakje is geen 0. Leeg telt niet mee; een 0 telt wel mee.',
-      'De kolom Gem. telt de examens van beide semesters samen. Het rapport van semester 1 telt alleen het examen van semester 1.',
+      'De kolom Gem. telt de examens van beide semesters samen. Een rapport telt alleen het examen van zijn eigen semester, en ook alleen het huiswerk en de toetsen daarvan als het bestuur de start van semester 2 heeft ingesteld.',
     ],
     keywords: 'gemiddelde cijfers overzicht punten',
   },
@@ -331,9 +331,11 @@ export const HELP_ARTICLES: HelpArticle[] = [
     intro: 'Dit zijn onderdelen die je zelf een cijfer geeft. Ze staan op de Puntenlijst in de tabel Beoordelingen, als de puntenverdeling een onderdeel "Leerkracht vult zelf een cijfer in" heeft.',
     steps: [
       'Klassen → de klas → Puntenlijst → Beoordelingen.',
+      'Kies S1 of S2: elk semester heeft eigen punten. Het huidige semester staat al klaar.',
       'Vul bij de leerling zijn punt in, bijvoorbeeld 7 op 10.',
     ],
     letOp: [
+      'Het punt van S1 telt op het rapport van semester 1, dat van S2 op dat van semester 2.',
       'Laat leeg wat je nog niet beoordeeld hebt. Een leeg onderdeel telt nog niet mee; het is geen 0.',
       'Zie je de tabel Beoordelingen niet, dan heeft de klas nog geen zo’n onderdeel. Voeg het toe in de Puntenverdeling.',
     ],
@@ -378,6 +380,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     title: 'Rapporten maken, publiceren en afdrukken',
     steps: [
       'Zorg dat alle punten erin staan, ook de examens.',
+      'Vul bij Rapporten in wanneer semester 2 begint. Elk rapport telt dan alleen huiswerk en toetsen van zijn eigen semester (huiswerk volgens de deadline).',
       'Rapporten → kies het semester → "Genereer voor alle leerlingen zonder rapport".',
       'Bestaan er al rapporten (of kwamen er punten bij), klik dan op "Scores bijwerken".',
       'Laat de leerkrachten hun commentaar schrijven.',
@@ -431,6 +434,23 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Zit een leerling niet meer in de klas, of heeft de klas geen lesdoelen meer, dan verdwijnt dat vak vanzelf van het concept, zolang er nog niets is ingevuld.',
     ],
     keywords: 'lesdoelen dagelijks werk rapport doelen bereikt beoordeling per leerling overzicht raster rest goed onvoldoende commentaar afronden',
+  },
+  {
+    id: 'eindrapport', category: 'Rapport', for: ['teacher', 'admin'],
+    title: 'Het eindrapport maken',
+    intro: 'Het eindrapport zet het hele jaar op één blad: per vak semester 1, semester 2 en het eindresultaat.',
+    steps: [
+      'Publiceer eerst de rapporten van semester 1 en semester 2.',
+      'Bestuur: Rapporten → Semester 2 → Eindrapport → "Genereer voor alle leerlingen zonder rapport".',
+      'Leerkracht: open het eindrapport van een leerling en schrijf je commentaar bij je vak. Werkt je school met beoordelingen, kies dan ook de beoordeling voor het jaar en klik op Afronden.',
+      'Bestuur: klik op "Alles publiceren" en daarna op Afdrukken.',
+    ],
+    letOp: [
+      'Bij scores is het eindresultaat het gemiddelde van de twee semesters; elk semester telt even zwaar. Bij beoordelingen kiest de leerkracht zelf.',
+      'Kwam een leerling pas in het tweede semester, dan telt alleen dat semester.',
+      'Wissel je nog iets op een semesterrapport, klik dan bij de concepten van het eindrapport op "Scores bijwerken".',
+    ],
+    keywords: 'eindrapport jaarrapport einde schooljaar gemiddelde semester 1 en 2',
   },
   {
     id: 'rapport-terug', category: 'Rapport', for: ['admin'],
@@ -840,7 +860,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     title: 'Je rapport bekijken en afdrukken',
     steps: [
       'Ga naar Rapporten en kies het semester.',
-      'Klik op "Rapport semester 1" (of 2).',
+      'Klik op "Rapport semester 1" (of 2). Het eindrapport staat bij semester 2.',
       'Klik op "Afdrukken / PDF" om het af te drukken of als PDF te bewaren.',
     ],
     letOp: [

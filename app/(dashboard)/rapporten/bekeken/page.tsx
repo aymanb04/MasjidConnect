@@ -34,8 +34,9 @@ const ALLOWED = ['admin', 'leerlingenbegeleiding']
 export default function RapportBekekenPage() {
   const { profile, loading: profileLoading } = useProfile()
   const router = useRouter()
-  const [semester, setSemester] = useState<1 | 2>(1)
+  const [semesterChoice, setSemester] = useState<1 | 2>(1)
   const [kind, setKind] = useState<RapportKind>('doelen')
+  const semester = kind === 'eind' ? 2 : semesterChoice   // one per year, stored with semester 2
   const [rows, setRows] = useState<Row[]>([])
   const [onlyOpen, setOnlyOpen] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -135,21 +136,21 @@ export default function RapportBekekenPage() {
 
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div role="radiogroup" aria-label="Soort rapport" className="inline-flex rounded-lg border border-border overflow-hidden">
-          {(['doelen', 'cijfer'] as const).map(k => (
+          {(['doelen', 'cijfer', 'eind'] as const).map(k => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
               className={`text-sm px-3 py-1.5 ${kind === k ? 'bg-primary-600 text-white font-medium' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
               {KIND_LABEL[k]}
             </button>
           ))}
         </div>
-        <div role="radiogroup" aria-label="Semester" className="inline-flex rounded-lg border border-border overflow-hidden">
+        {kind !== 'eind' && <div role="radiogroup" aria-label="Semester" className="inline-flex rounded-lg border border-border overflow-hidden">
           {([1, 2] as const).map(s => (
             <button key={s} type="button" role="radio" aria-checked={semester === s} onClick={() => setSemester(s)}
               className={`text-sm px-3 py-1.5 ${semester === s ? 'bg-primary-600 text-white font-medium' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
               Semester {s}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
       {rows.length === 0 ? (

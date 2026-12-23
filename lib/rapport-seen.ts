@@ -20,6 +20,7 @@ export function seenFor(card: Pick<PublishedCard, 'id' | 'published_at'>, rows: 
 }
 
 export function cardTitle(card: Pick<PublishedCard, 'kind' | 'semester'>): string {
+  if (card.kind === 'eind') return 'Eindrapport'
   return card.kind === 'doelen' ? `Rapport dagelijks werk ${card.semester}` : `Rapport semester ${card.semester}`
 }
 
