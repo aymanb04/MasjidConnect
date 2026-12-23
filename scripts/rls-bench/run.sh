@@ -181,6 +181,13 @@ q < supabase/61_rollback.sql >/dev/null || { echo "FAIL  61_rollback.sql"; exit 
 gone61=$(echo "SELECT to_regclass('public.rapport_card_seen') IS NULL AND to_regprocedure('public.rapport_card_seen_allowed(uuid,timestamptz,uuid)') IS NULL" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/61_rapport_seen.sql ) | q >/dev/null || { echo "FAIL  re-applying 61"; exit 1; }
 [ "$gone61" = "t" ] && echo "PASS  61_rollback removes the table and its function" || echo "FAIL  61_rollback leaves something behind"
+echo "── start of semester 2 (62)"
+sem62=$(q < scripts/rls-bench/55_semester2_start.sql) || { echo "FAIL  55_semester2_start.sql"; exit 1; }
+echo "$sem62"
+q < supabase/62_rollback.sql >/dev/null || { echo "FAIL  62_rollback.sql"; exit 1; }
+gone62=$(echo "SELECT count(*) = 0 FROM information_schema.columns WHERE table_schema='public' AND table_name='school_years' AND column_name='semester2_start'" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/62_semester2_start.sql ) | q >/dev/null || { echo "FAIL  re-applying 62"; exit 1; }
+[ "$gone62" = "t" ] && echo "PASS  62_rollback removes the column" || echo "FAIL  62_rollback leaves the column"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -243,6 +250,9 @@ echo "$ensure" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure checks p
 echo "$tidy" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure tidy checks (above)"; fail=1; }
 echo "$tidy" | grep -q "^PASS" || { echo "FAIL  rapport_doelen_ensure tidy checks printed nothing"; fail=1; }
 [ "$back59" = "t" ]        || { echo "FAIL  migration 60 rollback check (above)"; fail=1; }
+echo "$sem62" | grep -q "^FAIL" && { echo "FAIL  semester 2 checks (above)"; fail=1; }
+echo "$sem62" | grep -q "^PASS" || { echo "FAIL  semester 2 checks printed nothing"; fail=1; }
+[ "$gone62" = "t" ]        || { echo "FAIL  62_rollback (above)"; fail=1; }
 echo "$seen61" | grep -q "^FAIL" && { echo "FAIL  rapport bekeken checks (above)"; fail=1; }
 echo "$seen61" | grep -q "^PASS" || { echo "FAIL  rapport bekeken checks printed nothing"; fail=1; }
 [ "$gone61" = "t" ]        || { echo "FAIL  migration 61 rollback check (above)"; fail=1; }

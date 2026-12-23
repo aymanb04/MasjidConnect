@@ -132,7 +132,7 @@ export default function RapportCardPage() {
     setMissing(new Map()); setMissingErr(false)
     if (c.status === 'draft' && mine.size && c.kind !== 'doelen') {
       try {
-        const found = await findMissingParts([{ id: c.id, student_id: c.student_id, semester: c.semester }], mine)
+        const found = await findMissingParts([{ id: c.id, student_id: c.student_id, school_year_id: c.school_year_id, semester: c.semester }], mine)
         setMissing(found.get(c.id) ?? new Map())
       } catch (e) { console.error(e); setMissingErr(true) }
     }

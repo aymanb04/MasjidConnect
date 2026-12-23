@@ -10,6 +10,7 @@ import { lineProblem, isNotReadyError, type RapportMode } from '@/lib/rapport-ma
 import { KIND_LABEL, type RapportKind } from '@/lib/rapport-goals'
 import { seenFor, type SeenRow } from '@/lib/rapport-seen'
 import { useProfile } from '@/lib/hooks/useProfile'
+import { formatDate } from '@/lib/utils'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { FileText, Loader2, Sparkles, ChevronRight, CheckCircle2, PencilLine, RefreshCw, Printer, ListChecks, Eye } from 'lucide-react'
 
@@ -27,7 +28,7 @@ export default function RapportenPage() {
   const router = useRouter()
 
   const [semester, setSemester]   = useState<1 | 2>(1)
-  const [year, setYear]           = useState<{ id: string; name: string } | null>(null)
+  const [year, setYear]           = useState<{ id: string; name: string; start_date: string; end_date: string; semester2_start: string | null } | null>(null)
   const [students, setStudents]   = useState<Student[]>([])
   const [cards, setCards]         = useState<Record<string, CardRow>>({})   // student_id → card
   const [myCards, setMyCards]     = useState<CardRow[]>([])                  // student's own
@@ -41,6 +42,9 @@ export default function RapportenPage() {
   const [loadErr, setLoadErr]     = useState<unknown>(null)
   const [mode, setMode]           = useState<RapportMode>('score')          // the school's setting
   const [modeBusy, setModeBusy]   = useState(false)
+  const [startDraft, setStartDraft] = useState<string | null>(null)         // semester 2 date being typed; null = as saved
+  const [startBusy, setStartBusy] = useState(false)
+  const [startMsg, setStartMsg]   = useState('')
   const [markLines, setMarkLines] = useState<MarkLine[]>([])
   const [myClasses, setMyClasses] = useState<Set<string> | null>(null)      // teacher: own classes; null = all
   // Rapport dagelijks werk (migration 58)
@@ -63,7 +67,7 @@ export default function RapportenPage() {
     const tid = profile!.tenant_id
 
     const { data: yr, error: yrErr } = await supabase.from('school_years')
-      .select('id, name').eq('tenant_id', tid).eq('is_active', true).maybeSingle()
+      .select('id, name, start_date, end_date, semester2_start').eq('tenant_id', tid).eq('is_active', true).maybeSingle()
     if (yrErr) { console.error(yrErr); setLoadErr(yrErr); setLoading(false); return }
     setYear(yr ?? null)
 
@@ -203,6 +207,27 @@ export default function RapportenPage() {
     await loadData()
   }
 
+  // The day semester 2 starts (migration 62): each rapport then counts only the
+  // homework and tests of its own semester. Drafts keep their scores until
+  // "Scores bijwerken"; the message says so.
+  async function saveSemesterStart(date: string | null) {
+    if (!year) return
+    setErr(null); setStartMsg('')
+    if (date && (date <= year.start_date || date > year.end_date)) {
+      setErr(`Kies een dag binnen het schooljaar (${formatDate(year.start_date)} tot ${formatDate(year.end_date)}).`)
+      return
+    }
+    setStartBusy(true)
+    const { data, error } = await getSupabase().from('school_years')
+      .update({ semester2_start: date }).eq('id', year.id).select('semester2_start')
+    setStartBusy(false)
+    // RLS refuses with zero rows, not an error.
+    if (error || !data?.length) { if (error) console.error(error); setErr('De startdatum opslaan is mislukt. Probeer het opnieuw.'); return }
+    setYear({ ...year, semester2_start: date })
+    setStartDraft(null)
+    setStartMsg(date ? 'Opgeslagen.' : 'Startdatum gewist.')
+  }
+
   // "2/3 afgerond" for a mark-mode draft; a teacher counts only their own subjects.
   function progress(cardId: string): { done: number; total: number } | null {
     const mine = markLines.filter(l => l.rapport_card_id === cardId && (!myClasses || myClasses.has(l.class_id)))
@@ -292,7 +317,7 @@ export default function RapportenPage() {
     // Scores worked out without a part of the puntenverdeling (usually the exam).
     let partialCards = 0, partialErr = false
     try {
-      partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, semester }))))
+      partialCards = countIncompleteCards(await findMissingParts(drafts.map(s => ({ id: cards[s.id].id, student_id: s.id, school_year_id: year!.id, semester }))))
     } catch (e) { console.error(e); partialErr = true }
     if (!await ask(
       `${drafts.length} ${drafts.length === 1 ? 'rapport' : 'rapporten'} publiceren? Leerlingen en ouders zien ze dan meteen.` +
@@ -499,6 +524,29 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                     {mode === 'mark'
                       ? 'Uitstekend, Goed, Voldoende of Onvoldoende per vak. Bij Voldoende en Onvoldoende is commentaar verplicht. Geldt voor concepten en nieuwe rapporten.'
                       : 'Het percentage uit de puntenlijst per vak. Geldt voor concepten en nieuwe rapporten.'}
+                  </span>
+                </div>
+              )}
+
+              {profile!.role === 'admin' && kind === 'cijfer' && (
+                <div className="card px-4 py-3 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <label htmlFor="sem2-start" className="text-sm font-medium text-gray-800">Semester 2 begint op</label>
+                  <div className="flex items-center gap-2">
+                    <input id="sem2-start" type="date" className="input text-sm py-1.5 w-auto"
+                      min={year.start_date} max={year.end_date} disabled={startBusy || bulkRunning}
+                      value={startDraft ?? year.semester2_start ?? ''} onChange={e => { setStartDraft(e.target.value); setStartMsg('') }} />
+                    {startDraft !== null && startDraft !== (year.semester2_start ?? '') && (
+                      <button type="button" className="btn-primary text-sm" disabled={startBusy}
+                        onClick={() => saveSemesterStart(startDraft || null)}>
+                        {startBusy ? <Loader2 size={14} className="animate-spin" /> : startDraft ? 'Opslaan' : 'Wissen'}
+                      </button>
+                    )}
+                  </div>
+                  {startMsg && <span role="status" className="text-sm text-green-700">{startMsg}</span>}
+                  <span className={`text-xs basis-full ${!year.semester2_start && semester === 2 ? 'text-amber-700' : 'text-gray-500'}`}>
+                    {year.semester2_start
+                      ? 'Elk rapport telt alleen huiswerk en toetsen van zijn eigen semester. Datum gewijzigd? Klik in elk semester op "Scores bijwerken" voor de concepten. Cijfers die leerkrachten zelf invullen (zoals progressie) gelden voor het hele jaar: laat ze die nakijken voor je de rapporten van semester 2 maakt.'
+                      : 'Nog niet ingevuld: huiswerk en toetsen van het hele jaar tellen mee op beide rapporten.'}
                   </span>
                 </div>
               )}

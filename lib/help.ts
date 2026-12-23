@@ -253,7 +253,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     ],
     letOp: [
       'Een leeg vakje is geen 0. Leeg telt niet mee; een 0 telt wel mee.',
-      'De kolom Gem. telt de examens van beide semesters samen. Het rapport van semester 1 telt alleen het examen van semester 1.',
+      'De kolom Gem. telt de examens van beide semesters samen. Een rapport telt alleen het examen van zijn eigen semester, en ook alleen het huiswerk en de toetsen daarvan als het bestuur de start van semester 2 heeft ingesteld.',
     ],
     keywords: 'gemiddelde cijfers overzicht punten',
   },
@@ -360,6 +360,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     title: 'Rapporten maken, publiceren en afdrukken',
     steps: [
       'Zorg dat alle punten erin staan, ook de examens.',
+      'Vul bij Rapporten in wanneer semester 2 begint. Elk rapport telt dan alleen huiswerk en toetsen van zijn eigen semester (huiswerk volgens de deadline).',
       'Rapporten → kies het semester → "Genereer voor alle leerlingen zonder rapport".',
       'Bestaan er al rapporten (of kwamen er punten bij), klik dan op "Scores bijwerken".',
       'Laat de leerkrachten hun commentaar schrijven.',
