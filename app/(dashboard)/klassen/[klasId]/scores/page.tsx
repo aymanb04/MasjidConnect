@@ -177,11 +177,19 @@ function StaffScoresPage() {
     }
 
     if (studentList.length && assignmentList.length) {
-      const { data: subs, error: subsErr } = await supabase
-        .from('submissions')
-        .select('id, student_id, assignment_id, status')
-        .in('assignment_id', assignmentList.map((x: any) => x.id))
-      if (subsErr) { console.error(subsErr); setLoadErr(subsErr); setLoading(false); return }
+      // In pages: one answer holds 1000 rows at most, and a full class reaches that
+      // late in the year. A draft (upload that broke off) is not handed in.
+      const subs: any[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error: subsErr } = await supabase
+          .from('submissions')
+          .select('id, student_id, assignment_id, status')
+          .in('assignment_id', assignmentList.map((x: any) => x.id))
+          .neq('status', 'draft').order('id').range(from, from + 999)
+        if (subsErr) { console.error(subsErr); setLoadErr(subsErr); setLoading(false); return }
+        subs.push(...(page ?? []))
+        if ((page?.length ?? 0) < 1000) break
+      }
 
       // The ids go into the URL, and somewhere between 300 and 400 of them the
       // request is refused outright (measured 2026-10-22). Without the chunks

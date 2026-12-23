@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { SchoolLogo } from '@/components/ui/SchoolLogo'
-import { supabase } from '@/lib/supabase/singleton'
+import { signOut } from '@/lib/sign-out'
 import { cn, getInitials } from '@/lib/utils'
 import type { Profile, Tenant } from '@/lib/types'
 import { LayoutDashboard, FileText, GraduationCap, Settings, LogOut, Shield, ChevronRight, ExternalLink, CalendarDays, Lock, ClipboardCheck, FolderOpen, Euro, CalendarClock, ScrollText, KeyRound, HelpCircle, ListChecks } from 'lucide-react'
@@ -42,7 +42,7 @@ export default function Sidebar({ profile, tenant, onClose }: Props) {
   const pathname = usePathname()
 
   async function handleLogout() {
-    await supabase.auth.signOut()
+    await signOut()
     window.location.href = '/login'
   }
 

@@ -90,7 +90,7 @@ export default function StudentScores() {
         return {
           key: 'a' + a.id, title: a.title, max: a.max_score,
           score: sub ? (scoreBySub[sub.id] ?? null) : null,
-          submitted: !!sub, kind: 'huiswerk' as const,
+          submitted: !!sub && sub.status !== 'draft', kind: 'huiswerk' as const,
         }
       })
     }

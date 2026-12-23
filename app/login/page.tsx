@@ -33,7 +33,6 @@ export default function LoginPage() {
     const why: Record<string, string> = {
       'gearchiveerd': 'Met dit account kan je niet meer inloggen. Vraag het aan het bestuur van de school.',
       'geen-profiel': 'Dit account is niet volledig ingesteld. Vraag het aan het bestuur van de school.',
-      'profiel-onbereikbaar': 'De verbinding viel weg. Log opnieuw in.',
     }
     const reason = why[new URLSearchParams(window.location.search).get('reden') ?? '']
     if (reason) setError(reason)
@@ -44,7 +43,8 @@ export default function LoginPage() {
   // their password.
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) window.location.href = nextAfterLogin(window.location.search, window.location.origin)
+      // Just sent here because of this session: staying ends the back and forth.
+      if (session && !new URLSearchParams(window.location.search).has('reden')) window.location.href = nextAfterLogin(window.location.search, window.location.origin)
     })
   }, [])
 
