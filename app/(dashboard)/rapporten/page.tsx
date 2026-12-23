@@ -563,7 +563,7 @@ Let op: ${partialCards} ${partialCards === 1 ? 'rapport heeft' : 'rapporten hebb
                   {startMsg && <span role="status" className="text-sm text-green-700">{startMsg}</span>}
                   <span className={`text-xs basis-full ${!year.semester2_start && semester === 2 ? 'text-amber-700' : 'text-gray-500'}`}>
                     {year.semester2_start
-                      ? 'Elk rapport telt alleen huiswerk en toetsen van zijn eigen semester. Datum gewijzigd? Klik in elk semester op "Scores bijwerken" voor de concepten. Cijfers die leerkrachten zelf invullen (zoals progressie) gelden voor het hele jaar: laat ze die nakijken voor je de rapporten van semester 2 maakt.'
+                      ? 'Elk rapport telt alleen huiswerk en toetsen van zijn eigen semester. Datum gewijzigd? Klik in elk semester op "Scores bijwerken" voor de concepten.'
                       : 'Nog niet ingevuld: huiswerk en toetsen van het hele jaar tellen mee op beide rapporten.'}
                   </span>
                 </div>
