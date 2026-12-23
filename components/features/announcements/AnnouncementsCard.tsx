@@ -1,6 +1,7 @@
 'use client'
 
 import { toast } from '@/lib/toast'
+import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { formatRelative, classLabel, byClassLabel } from '@/lib/utils'
@@ -398,7 +399,8 @@ export function AnnouncementsCard({ profile }: { profile: Profile }) {
                     </div>
                     {canDelete && (
                       <button
-                        onClick={() => handleDelete(ann.id)}
+                        onClick={async () => { if (await ask('Deze aankondiging verwijderen?')) handleDelete(ann.id) }}
+                        aria-label={`Aankondiging ${ann.title} verwijderen`}
                         className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-400 transition-all flex-shrink-0 p-0.5"
                       >
                         <Trash2 size={13} />

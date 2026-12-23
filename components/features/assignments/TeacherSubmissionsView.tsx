@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { parseScore } from '@/lib/parse-score'
 import { supabase } from '@/lib/supabase/singleton'
 import { CheckCircle2, Download, MessageSquare, Star, ChevronDown, ChevronUp, Loader2, ListChecks, Pencil, UserX } from 'lucide-react'
-import { formatFileSize, getFileIcon, formatDateTime, cn } from '@/lib/utils'
+import { formatFileSize, getFileIcon, formatDateTime, cn, handedInSomething } from '@/lib/utils'
 import { SignedFileLink } from '@/components/SignedFileLink'
 
 export interface RosterEntry {
@@ -39,16 +39,6 @@ interface Props {
 // inbox of submissions showed him an empty page and no way to award a mark.
 // Every pupil therefore appears, with their own task beside their name, whether
 // or not they handed anything in.
-/**
- * Did the pupil send anything? A row also exists when the TEACHER scored a
- * pupil who handed nothing in (migration 35); that row has no text and no
- * files, and used to show as "Ingediend" with the time the teacher scored it.
- */
-function handedSomething(sub: any): boolean {
-  if (!sub || sub.status === 'draft') return false
-  return String(sub.text_content ?? '').trim() !== '' || (sub.submission_files?.length ?? 0) > 0
-}
-
 export default function TeacherSubmissionsView({ roster, studentCount, assignmentId, maxScore, perStudent, viaApp = true, onGraded }: Props) {
   const [expanded, setExpanded]   = useState<string | null>(null)
   const [feedbacks, setFeedbacks] = useState<Record<string, { score: string; comment: string }>>({})
@@ -132,7 +122,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
     onGraded?.()
   }
 
-  const handedIn = roster.filter(r => handedSomething(r.submission))
+  const handedIn = roster.filter(r => handedInSomething(r.submission))
   const graded   = roster.filter(r => r.submission?.submission_feedback?.[0]?.score != null)
   const anyTasks = roster.some(r => r.task_text)
 
@@ -306,7 +296,7 @@ export default function TeacherSubmissionsView({ roster, studentCount, assignmen
             const isOpen  = expanded === entry.student_id
             const hasFb   = sub?.submission_feedback?.[0]
             const isSaved = saved.has(entry.student_id)
-            const didHand = handedSomething(sub)
+            const didHand = handedInSomething(sub)
 
             return (
               <div key={entry.student_id} data-grade-row={entry.student_id} className="border border-border rounded-xl overflow-hidden scroll-mt-24">

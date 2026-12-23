@@ -18,6 +18,12 @@ export interface MyLessons {
   closedToday: string | null   // title of the "Geen les" activity that cancels all of today's lessons
 }
 
+/** The "Geen les" activity that cancels this class on this day. A personnel-only one cancels nothing. */
+export function closureFor(closures: Closure[], date: string, groupId: string | null | undefined): Closure | undefined {
+  return closures.find(c => c.starts_on <= date && c.ends_on >= date
+    && (c.audience === 'school' || (c.audience === 'group' && !!groupId && c.group_id === groupId)))
+}
+
 export function computeMyLessons(
   times: LessonTime[],
   groupOf: Record<string, string | null | undefined>,
@@ -27,10 +33,7 @@ export function computeMyLessons(
 ): MyLessons {
   const today = format(now, 'yyyy-MM-dd')
   const clock = format(now, 'HH:mm')
-  // Same rule as the weekoverzicht: a personnel-only activity cancels nothing.
-  const closure = (date: string, classId: string) => closures.find(c =>
-    c.starts_on <= date && c.ends_on >= date
-    && (c.audience === 'school' || (c.audience === 'group' && c.group_id === groupOf[classId])))
+  const closure = (date: string, classId: string) => closureFor(closures, date, groupOf[classId])
 
   const lessonsOn = (d: Date) => {
     const date = format(d, 'yyyy-MM-dd')

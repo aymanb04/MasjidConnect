@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import type { Profile } from '@/lib/types'
 import { PROFILE_COLUMNS } from '@/lib/profile-contacts'
+import { clearAllDrafts, purgeOldDrafts } from '@/lib/attendance-draft'
 
 /**
  * Clear the session and leave for /login.
@@ -49,6 +50,7 @@ export function useProfile() {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
+        purgeOldDrafts()
         async function init() {
             const { data: { session } } = await supabase.auth.getSession()
             if (!session?.user) { setLoading(false); return }
@@ -61,7 +63,7 @@ export function useProfile() {
         init()
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-            if (event === 'SIGNED_OUT') { setProfile(null); setLoading(false) }
+            if (event === 'SIGNED_OUT') { clearAllDrafts(); setProfile(null); setLoading(false) }
             if (event === 'TOKEN_REFRESHED' && session?.user) {
                 // Deferred via setTimeout: awaiting a PostgREST call inside this
                 // callback deadlocks supabase-js — the auth lock is held while
