@@ -134,6 +134,9 @@ Built-in oversight:
 - **Year overview per student** — full attendance history and absence stats.
 - **Dashboard alerts** — flags days that were never marked and students absent **two sessions in a row**, so nobody falls through the cracks.
 - Last-session absentees are shown when marking, so teachers can follow up.
+- **Mijn lessen** on the teacher's dashboard leads straight to the right list.
+- **Blijft weg** (admin, on `/weekoverzicht`) lists students who missed three or more lesson days in a row. Nobody is messaged automatically.
+- Teachers of the same class see the list a colleague already took; only that colleague or the admin changes it.
 
 ### 2.10 Report cards — rapporten (admin → teacher → admin → student)
 
@@ -147,6 +150,10 @@ Two rapports per year (semester 1 & 2), **bilingual Arabic/Dutch**, printed to P
 4. **Student sees the published rapport** and prints it: mosque header + logo, student/level/teacher/year block, subject table, and three signature lines (parent, teacher, coordinator). Bulk print concatenates all cards into one multi-page PDF.
 
 Auto-scores are always editable — a school with its own formula just types the final number.
+
+- **Start of semester 2:** the admin sets the date on Rapporten. Each rapport then counts only the homework and tests of its own semester.
+- **Eindrapport:** one sheet for the whole year, with semester 1, semester 2 and the year result per subject. Schools on scores get the average of both semesters; in schools on marks the teacher chooses the year's mark.
+- **Zijn alle punten er?** checks every class for missing exams and scores before the rapports are generated.
 
 ### 2.11 Student dossiers (admin/counselor/teacher)
 
