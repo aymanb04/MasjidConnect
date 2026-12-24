@@ -47,15 +47,15 @@ export function getDeadlineLabel(dueDate: string | null | undefined, { canBeLate
  * child reads at a glance ("nog 3 dagen"). Days are calendar days in the
  * pupil's own time zone, so a deadline tomorrow at 09:00 is "morgen", not "0 dagen".
  */
-export type DueBucket = 'late' | 'week' | 'later' | 'none'
-export function dueInfo(dueDate: string | null | undefined, canBeLate: boolean, now = new Date()): { bucket: DueBucket; text: string } {
+export type DueBucket = 'week' | 'later' | 'none'
+export function dueInfo(dueDate: string | null | undefined, now = new Date()): { bucket: DueBucket; text: string } {
   if (!dueDate) return { bucket: 'none', text: '' }
   const d = new Date(dueDate)
   const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())
   const days = Math.round((day(d) - day(now)) / 86_400_000)
   if (d.getTime() < now.getTime()) {
     const ago = -days
-    return { bucket: canBeLate ? 'late' : 'week', text: ago <= 0 ? 'vandaag verlopen' : ago === 1 ? 'gisteren verlopen' : `${ago} dagen geleden` }
+    return { bucket: 'week', text: ago <= 0 ? 'vandaag verlopen' : ago === 1 ? 'gisteren verlopen' : `${ago} dagen geleden` }
   }
   const text = days <= 0 ? 'vandaag' : days === 1 ? 'morgen' : `nog ${days} dagen`
   return { bucket: days <= 7 ? 'week' : 'later', text }

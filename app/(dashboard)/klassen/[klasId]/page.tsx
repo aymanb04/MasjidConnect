@@ -7,7 +7,9 @@ import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { withContacts } from '@/lib/profile-contacts'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, getSubmissionStatusBadge, isHandedIn, isHandedInViaApp } from '@/lib/utils'
+import { getDeadlineLabel } from '@/lib/utils'
+import { handedInByAssignment } from '@/lib/pupil-homework'
+import { PupilHomeworkSections } from '@/components/features/assignments/PupilHomework'
 import { ArrowLeft, FileText, BookOpen, Users, Plus, Clock, GraduationCap, Mail, BarChart2, X, Loader2, SlidersHorizontal, ListChecks } from 'lucide-react'
 import Link from 'next/link'
 import { ClassLessonTimes } from '@/components/features/classes/LessonTimes'
@@ -91,9 +93,7 @@ export default function KlasDetailPage() {
       // A pupil's own results: a failed read must not read as "geen punten".
       const pupilErr = subsErr || examsErr || testsErr
       if (pupilErr) { console.error(pupilErr); setLoadErr(pupilErr); setLoading(false); return }
-      const map: Record<string, any> = {}
-      subs?.forEach((s: any) => { if (isHandedIn(s)) map[s.assignment_id] = s })
-      setMySubmissions(map)
+      setMySubmissions(handedInByAssignment(subs))
       setMyExamScores(exams ?? [])
 
       // Merge the student's test scores onto the class tests
@@ -194,6 +194,9 @@ export default function KlasDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
+          {profile?.role === 'student' && assignments.length > 0 ? (
+            <PupilHomeworkSections homework={{ assignments, submissions: mySubmissions }} title="Huiswerk: te doen" subject={false} />
+          ) : (
           <div className="card p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2"><FileText size={18} className="text-primary-600"/><h2 className="font-semibold text-gray-900">Huiswerk</h2></div>
@@ -202,19 +205,17 @@ export default function KlasDetailPage() {
             {assignments.length === 0 ? <p className="text-sm text-gray-400 text-center py-6">Geen huiswerk voor deze klas.</p> : (
               <div className="space-y-2">
                 {assignments.map((a: any) => {
-                  const sub = mySubmissions[a.id]
-                  const dl = getDeadlineLabel(a.due_date, { canBeLate: profile?.role === 'student' && isHandedInViaApp(a) && !sub })
-                  const sb = sub ? getSubmissionStatusBadge(sub.status) : null
+                  const dl = getDeadlineLabel(a.due_date)
                   return (
                     <Link key={a.id} href={`/huiswerk/${a.id}`} className="flex items-center justify-between p-3.5 rounded-xl border border-border hover:border-primary-200 hover:bg-primary-50/30 transition-all group">
                       <div className="min-w-0 flex-1"><div className="font-medium text-sm text-gray-800 group-hover:text-primary-700 line-clamp-2 break-words">{a.title}</div><div className={`text-xs mt-0.5 ${dl.color}`}><Clock size={10} className="inline mr-1"/>{dl.label}{!a.is_published && <span className="ml-2 bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-medium">Concept</span>}</div></div>
-                      {sb && <span className={`badge ml-3 flex-shrink-0 ${sb.color}`}>{sb.label}</span>}
                     </Link>
                   )
                 })}
               </div>
             )}
           </div>
+          )}
 
           <div className="card p-6">
             <div className="flex items-center justify-between mb-4">

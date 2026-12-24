@@ -98,7 +98,7 @@ Teacher flow:
 3. As submissions come in, open each one, read/download the work, and give a **score + comment**. Status moves submitted → graded.
 
 Student flow:
-1. **Huiswerk** starts with what is due next across all your subjects (**Te doen**). Missed work that can still be handed in is folded under **Nog in te dienen**; handed-in work and past paper homework under **Afgelopen**.
+1. **Huiswerk** starts with what is due next across all your subjects (**Te doen**). Missed work that can still be handed in is folded under **Nog in te dienen**; handed-in work and past paper homework under **Afgelopen**. The dashboard and the class page use the same order.
 2. Open it, type your answer and/or upload files (stored in private storage — only you, your teacher, and the admin can ever open them via short-lived signed links).
 3. After grading you see your score and the teacher's comment. One submission per assignment; you can update it until it's graded.
 
