@@ -3,7 +3,7 @@
 import { useState, useRef } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { Upload, X, CheckCircle2, Loader2, FileText, RotateCcw, Star, Clock } from 'lucide-react'
-import { formatFileSize, getFileIcon, getSubmissionStatusBadge, isHandedInViaApp, cn } from '@/lib/utils'
+import { formatFileSize, getFileIcon, getSubmissionStatusBadge, isHandedIn, isHandedInViaApp, cn } from '@/lib/utils'
 import { SignedFileLink } from '@/components/SignedFileLink'
 
 interface Props {
@@ -29,8 +29,11 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
   const [success, setSuccess]   = useState<Date | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  // Files already in the bucket: a second try does not send them again.
+  const uploaded = useRef(new Map<File, { path: string; ok: boolean }>())
 
-  const sub             = existingSubmission
+  // A hand-in that broke off halfway counts as not handed in.
+  const sub             = isHandedIn(existingSubmission) ? existingSubmission : null
   const sb              = sub ? getSubmissionStatusBadge(sub.status) : null
   const feedback        = sub?.submission_feedback?.[0]
   const isGraded        = sub?.status === 'graded'
@@ -70,6 +73,20 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
     setError(rejected.length ? `Niet toegevoegd: ${rejected.join(', ')}` : '')
   }
 
+  async function removeFile(file: File) {
+    const up = uploaded.current.get(file)
+    if (up) {
+      // Its row first: that one can exist when only the answer of the last try got
+      // lost, and the teacher would then see a file that does not open.
+      const { error: rowErr } = await supabase.from('submission_files').delete().eq('file_url', up.path)
+      if (rowErr) { console.error(rowErr); setError(`${file.name} kon niet worden weggehaald. Probeer het opnieuw.`); return }
+      uploaded.current.delete(file)
+      const { error: objErr } = await supabase.storage.from('submission-files').remove([up.path])
+      if (objErr) console.error(objErr)
+    }
+    setFiles(prev => prev.filter(f => f !== file))
+  }
+
   async function handleSubmit() {
     if (!text.trim() && files.length === 0 && !sub?.submission_files?.length) {
       setError('Voeg tekst of een bestand toe voor je indient.')
@@ -77,48 +94,93 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
     }
     setLoading(true)
     setError('')
+    let unsure = false   // the last step was sent, so it can be in after all
     try {
-      const { data: submission, error: subErr } = await supabase
-        .from('submissions')
-        .upsert({
-          ...(sub?.id ? { id: sub.id } : {}),
-          assignment_id: assignmentId,
-          student_id: userId,
-          text_content: text || null,
-          status: 'submitted',
-          submitted_at: new Date().toISOString(),
-        }, { onConflict: 'assignment_id,student_id' })
-        .select()
-        .single()
-      if (subErr) throw subErr
-
+      // The files first. The other way round, a lost connection left a hand-in
+      // without files: "Ingediend" for the pupil, nothing for the teacher.
       for (const file of files) {
-        const safeName = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9.\-_]/g, '_')
-        const path = `${userId}/${assignmentId}/${Date.now()}_${safeName}`
-        const { error: upErr } = await supabase.storage.from('submission-files').upload(path, file)
-        if (upErr) throw upErr
-        const { error: rowErr } = await supabase.from('submission_files').insert({
+        let up = uploaded.current.get(file)
+        if (up?.ok) continue
+        if (!up) {
+          const safeName = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9.\-_]/g, '_')
+          up = { path: `${userId}/${assignmentId}/${Date.now()}_${uploaded.current.size}_${safeName}`, ok: false }
+          uploaded.current.set(file, up)
+        }
+        const { error: upErr } = await supabase.storage.from('submission-files').upload(up.path, file)
+        // Already there = the first try did arrive, only its answer was lost.
+        if (upErr && !/already exists|duplicate/i.test(upErr.message)) throw upErr
+        up.ok = true
+      }
+
+      // What the server has NOW: an earlier try, or another device, can have got further
+      // than this page knows. Finished work must never go back to 'draft'.
+      const paths = files.map(f => uploaded.current.get(f)!.path)
+      const { data: now, error: nowErr } = await supabase.from('submissions')
+        .select('id, status, is_late, text_content, submission_files(file_url)')
+        .eq('assignment_id', assignmentId).eq('student_id', userId).maybeSingle()
+      if (nowErr) throw nowErr
+      if (now && ['graded', 'returned'].includes(now.status)) {
+        setError('Je leerkracht heeft deze taak al beoordeeld. Er is niets gewijzigd.')
+        onSubmitted?.()
+        return
+      }
+      const linked = new Set(((now?.submission_files ?? []) as { file_url: string }[]).map(f => f.file_url))
+      const wasIn = isHandedIn(now)
+      // Everything of this try is in already: only the last answer got lost.
+      const complete = wasIn && paths.every(p => linked.has(p)) && (now?.text_content ?? '') === text
+
+      // In on time and the deadline has passed since: writing again would turn it late.
+      if (!complete && wasIn && !now?.is_late && assignment.due_date && new Date(assignment.due_date) < new Date()) {
+        setError('Je taak is al op tijd ingediend. Na de deadline kan je ze niet meer wijzigen.')
+        onSubmitted?.()
+        return
+      }
+
+      if (!complete) {
+        unsure = !files.length   // text only: this one write is the whole hand-in
+        const { data: submission, error: subErr } = await supabase
+          .from('submissions')
+          .upsert({
+            ...(now?.id ? { id: now.id } : {}),
+            assignment_id: assignmentId,
+            student_id: userId,
+            text_content: text || null,
+            // Only 'submitted' once the files are linked too, a few lines down.
+            status: files.length && !wasIn ? 'draft' : 'submitted',
+            submitted_at: new Date().toISOString(),
+          }, { onConflict: 'assignment_id,student_id' })
+          .select('id')
+          .single()
+        if (subErr) throw subErr
+
+        const rows = files.filter((_, i) => !linked.has(paths[i])).map(f => ({
           submission_id: submission.id,
-          file_name: file.name, file_url: path,
-          file_size: file.size, file_type: file.type,
-        })
-        // Was ignored: the object landed in the bucket, the row did not, and the
-        // student was told the submission succeeded — their work was invisible
-        // to the teacher and orphaned in storage. Roll the object back so the
-        // two never disagree.
-        if (rowErr) {
-          const { error: rmErr } = await supabase.storage.from('submission-files').remove([path])
-          if (rmErr) console.error('[submit] cleanup failed, orphaned object:', path, rmErr.message)
-          throw rowErr
+          file_name: f.name, file_url: uploaded.current.get(f)!.path,
+          file_size: f.size, file_type: f.type,
+        }))
+        if (rows.length) {
+          const { error: rowErr } = await supabase.from('submission_files').insert(rows)
+          if (rowErr) throw rowErr
+        }
+        if (files.length && !wasIn) {
+          unsure = true
+          const { data: done, error: doneErr } = await supabase.from('submissions')
+            .update({ status: 'submitted' }).eq('id', submission.id).select('id')
+          if (doneErr || !done?.length) throw doneErr ?? new Error('submission not updated')
         }
       }
+      uploaded.current.clear()
       setSuccess(new Date())
       setFiles([])
       onSubmitted?.()
     } catch (e: any) {
       // Never surface e.message: it is the raw English Postgres/Storage string.
       console.error(e)
-      setError('Indienen mislukt. Probeer het opnieuw.')
+      setError(sub
+        ? 'Je wijziging is niet helemaal bewaard. Klik opnieuw op Opnieuw indienen.'
+        : unsure
+          ? 'We weten niet zeker of het gelukt is. Klik nog eens op Taak indienen; dubbel indienen kan niet.'
+          : 'Indienen mislukt: je taak is nog niet ingediend. Probeer het opnieuw.')
     } finally {
       setLoading(false)
     }
@@ -256,7 +318,7 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
                         <div className="text-sm font-medium text-gray-800 truncate">{f.name}</div>
                         <div className="text-xs text-gray-500">{formatFileSize(f.size)}</div>
                       </div>
-                      <button onClick={() => setFiles(files.filter((_, j) => j !== i))}
+                      <button onClick={() => removeFile(f)} disabled={loading} aria-label={`${f.name} weghalen`}
                         className="text-gray-400 hover:text-red-500 transition-colors"><X size={15}/></button>
                     </div>
                   ))}

@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     try {
-        const { assignmentId } = await request.json()
+        const { assignmentId, seen } = await request.json()
         if (!assignmentId) return NextResponse.json({ error: 'assignmentId verplicht' }, { status: 400 })
 
         const { data: assignment, error: assignmentErr } = await supabaseAdmin
@@ -94,6 +94,24 @@ export async function POST(request: Request) {
 
         let filesRemoved = 0
         if (submissionIds.length) {
+            // The teacher confirmed the numbers on the screen. Work that came in after
+            // that page was loaded was never mentioned, so ask again with the real ones.
+            const [fileCount, gradeCount] = await Promise.all([
+                supabaseAdmin.from('submission_files').select('id', { count: 'exact', head: true }).in('submission_id', submissionIds),
+                supabaseAdmin.from('submission_feedback').select('id', { count: 'exact', head: true }).in('submission_id', submissionIds).not('score', 'is', null),
+            ])
+            if (fileCount.error || gradeCount.error) {
+                console.error('[/api/assignment/delete] count:', (fileCount.error ?? gradeCount.error)!.message)
+                return NextResponse.json({ error: 'De inzendingen konden niet worden geteld. Er is niets verwijderd.' }, { status: 500 })
+            }
+            const found = { submissions: submissionIds.length, files: fileCount.count ?? 0, grades: gradeCount.count ?? 0 }
+            if (found.submissions > (Number(seen?.submissions) || 0) || found.files > (Number(seen?.files) || 0) || found.grades > (Number(seen?.grades) || 0)) {
+                return NextResponse.json({
+                    error: 'Er is meer ingediend of beoordeeld dan je scherm toonde. Er is niets verwijderd. Kijk de aantallen hierboven na en bevestig opnieuw.',
+                    found,
+                }, { status: 409 })
+            }
+
             const { data: files, error: filesErr } = await supabaseAdmin
                 .from('submission_files')
                 .select('file_url')

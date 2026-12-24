@@ -228,9 +228,16 @@ export default function BeheerPage() {
           <h1 className="page-title">Beheer</h1>
           <p className="page-subtitle">Gebruikers, klassen en uitnodigingen beheren</p>
         </div>
-        <Link href="/beheer/jaarovergang" className="btn-secondary text-sm py-2 px-3 flex items-center gap-1.5 flex-shrink-0">
-          <CalendarDays size={14}/> Jaarovergang
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {profile.role === 'admin' && (
+            <Link href="/beheer/ouders" className="btn-secondary text-sm py-2 px-3 flex items-center gap-1.5 flex-shrink-0">
+              <Mail size={14}/> Contactgegevens ouders
+            </Link>
+          )}
+          <Link href="/beheer/jaarovergang" className="btn-secondary text-sm py-2 px-3 flex items-center gap-1.5 flex-shrink-0">
+            <CalendarDays size={14}/> Jaarovergang
+          </Link>
+        </div>
       </div>
 
       {/* Stats */}
@@ -350,7 +357,7 @@ export default function BeheerPage() {
                             </div>
                             <span className="text-sm text-gray-700 flex-1">{s.first_name} {s.last_name}</span>
                             <button
-                              onClick={() => removeStudentFromClass(klas.id, s.id)}
+                              onClick={async () => { if (await ask(`${s.first_name} ${s.last_name} uit ${klas.name} verwijderen?\nDe punten in deze klas blijven bewaard, maar tellen niet mee op een rapport dat je daarna maakt.`)) removeStudentFromClass(klas.id, s.id) }}
                               className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-400 transition-all"
                               title="Verwijder uit klas"
                             >
@@ -552,6 +559,7 @@ export default function BeheerPage() {
           <EditUserModal
             user={editUser}
             tenantId={profile.tenant_id!}
+            isSelf={editUser.id === profile.id}
             onClose={() => setEditUser(null)}
             onSaved={loadData}
           />

@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { MeemMark } from '@/components/ui/MeemMark'
 import { Loader2, Eye, EyeOff, CheckCircle2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { clearMustChangePassword, policyProblem, noAnswer } from '@/lib/password'
 
 export default function ResetPasswordPage() {
     const [password, setPassword] = useState('')
@@ -69,25 +70,35 @@ export default function ResetPasswordPage() {
         }
     }, [])
 
+    const sent = useRef<string | null>(null)   // new password of a try that got no answer
+
     async function handleReset(e: React.FormEvent) {
         e.preventDefault()
         if (password !== confirm) { setError('Wachtwoorden komen niet overeen.'); return }
-        if (password.length < 10) { setError('Wachtwoord moet minstens 10 tekens bevatten.'); return }
-        if (!/\d/.test(password) || !/[a-zA-Z]/.test(password)) {
-            setError('Wachtwoord moet minstens één cijfer en één letter bevatten.')
-            return
-        }
+        const problem = policyProblem(password)
+        if (problem) { setError(problem); return }
 
         setLoading(true)
         setError('')
 
         const { error } = await supabase.auth.updateUser({ password })
 
-        if (error) {
-            setError('Er liep iets mis: ' + error.message)
+        // 'same_password' is only fine when an earlier try got no answer: it did go
+        // through then. Otherwise somebody is choosing the password they already had,
+        // which can be the one the school gave on paper.
+        if (error && !(error.code === 'same_password' && sent.current === password)) {
+            console.error('[reset-password]', error.message)
+            if (noAnswer(error)) sent.current = password
+            setError(error.code === 'same_password'
+                ? 'Dit is al je wachtwoord. Kies een ander.'
+                : 'Het is niet gelukt. Probeer het opnieuw, of vraag een nieuwe link aan.')
             setLoading(false)
             return
         }
+
+        // Whoever got a password from the school and used the mail link instead has
+        // chosen their own now: don't ask for the one on paper any more.
+        await clearMustChangePassword(supabase)
 
         // Mark invitation as accepted
         const { data: { user: currentUser } } = await supabase.auth.getUser()
@@ -164,7 +175,7 @@ export default function ResetPasswordPage() {
                     <>
                         <div className="mb-8">
                             <h1 className="text-2xl font-semibold text-gray-900">Nieuw wachtwoord</h1>
-                            <p className="text-gray-500 mt-1.5 text-sm">Minstens 10 tekens, met een cijfer en een letter.</p>
+                            <p className="text-gray-500 mt-1.5 text-sm">Minstens 8 tekens, met een hoofdletter, een kleine letter en een cijfer.</p>
                         </div>
 
                         <form onSubmit={handleReset} className="space-y-4">
@@ -173,7 +184,7 @@ export default function ResetPasswordPage() {
                                 <div className="relative">
                                     <input type={showPass ? 'text' : 'password'} value={password}
                                            onChange={e => setPassword(e.target.value)}
-                                           placeholder="Minstens 10 tekens" required className="input pr-10"/>
+                                           placeholder="Minstens 8 tekens" required className="input pr-10"/>
                                     <button type="button" onClick={() => setShowPass(!showPass)}
                                             className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                                         {showPass ? <EyeOff size={16}/> : <Eye size={16}/>}

@@ -18,7 +18,10 @@ export interface RapportDocLine {
   result: number | null
   comment: string
   mark?: string | null         // mark mode only (lib/rapport-marks)
+  s1?: SemesterResult          // kind 'eind' only
+  s2?: SemesterResult
 }
+interface SemesterResult { result: number | null; mark: string | null }
 
 // Rapport dagelijks werk (migration 58): per subject its lesdoelen, each with a
 // mark and an optional extra comment, then the subject's general comment.
@@ -29,6 +32,8 @@ export interface RapportDocGoalSubject {
 }
 
 export interface RapportDocProps {
+  /** Printed at the top, so a concept on paper is never taken for the real one. */
+  draft?: boolean
   schoolName: string
   schoolLines: string[]        // address / city / email lines under the name
   logoUrl?: string | null
@@ -39,7 +44,7 @@ export interface RapportDocProps {
   semester: 1 | 2
   mode?: RapportMode           // what the result cell shows; default 'score'
   lines: RapportDocLine[]
-  kind?: 'cijfer' | 'doelen'   // default 'cijfer'
+  kind?: 'cijfer' | 'doelen' | 'eind'   // default 'cijfer'
   goalSubjects?: RapportDocGoalSubject[]   // kind 'doelen' only
 }
 
@@ -71,8 +76,15 @@ function fmtResult(n: number | null): string {
   return `${Math.round(n * 10) / 10}%`
 }
 
+function ResultCell({ mode, result, mark, className = '' }: { mode: RapportMode; result: number | null; mark?: string | null; className?: string }) {
+  if (mode !== 'mark') return <td className={`rp-result ${className}`}>{fmtResult(result) || (className ? '–' : '')}</td>
+  // The gradebook score is never printed in mark mode.
+  const m = markLabel(mark)
+  return <td className={`rp-result rp-mark ${className}`}>{m ? <><div className="rp-ar">{m.ar}</div><div>{m.nl}</div></> : className ? '–' : null}</td>
+}
+
 export default function RapportDocument({
-  schoolName, schoolLines, logoUrl, logoBg, studentName, level, schoolYearName, semester, mode = 'score', lines,
+  draft, schoolName, schoolLines, logoUrl, logoBg, studentName, level, schoolYearName, semester, mode = 'score', lines,
   kind = 'cijfer', goalSubjects = [],
 }: RapportDocProps) {
   return (
@@ -98,6 +110,7 @@ export default function RapportDocument({
         .rapport-doc .rp-logo-dark{ background:#1f2937; padding:6px 10px; border-radius:6px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
         .rapport-doc .rp-school{ text-align:left; font-size:13px; line-height:1.7; }
         .rapport-doc .rp-school .rp-name{ font-size:15px; font-weight:700; }
+        .rapport-doc .rp-draft{ border:2px solid #b45309; color:#b45309; font-weight:700; text-align:center; font-size:13px; padding:4px; margin-bottom:10px; }
         .rapport-doc hr.rp-rule{ border:0; border-top:2px solid var(--ink); margin:10px 0 0; }
         .rapport-doc .rp-meta{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:14px 0 20px; text-align:center; font-size:13px; }
         .rapport-doc .rp-lab{ color:var(--muted); font-size:12px; }
@@ -112,6 +125,11 @@ export default function RapportDocument({
         .rapport-doc .rp-result{ background:var(--result-bg); width:16%; text-align:center; font-size:20px; font-weight:800; border-radius:6px; }
         .rapport-doc .rp-result.rp-mark{ font-size:14px; line-height:1.3; }
         .rapport-doc .rp-result.rp-mark .rp-ar{ font-size:16px; }
+        .rapport-doc .rp-year .rp-subject{ width:22%; }
+        .rapport-doc .rp-year .rp-result{ width:14%; }
+        .rapport-doc .rp-year .rp-sem{ font-size:16px; font-weight:600; background:#f3f6f0; }
+        .rapport-doc .rp-year .rp-sem.rp-mark{ font-size:12.5px; }
+        .rapport-doc .rp-year-note{ margin:4px 2px 0; font-size:11.5px; color:var(--muted); }
         .rapport-doc .rp-comment{ background:var(--comment-bg); text-align:start; unicode-bidi:plaintext; border-radius:6px; font-size:13px; color:#374151; min-height:44px; }
         .rapport-doc .rp-goal-subject{ margin:4px 0 16px; }
         .rapport-doc .rp-goal-subject .rp-subject{ display:inline-block; width:auto; min-width:26%; padding:8px 18px; }
@@ -164,11 +182,22 @@ export default function RapportDocument({
           .rapport-doc .rp-goal-text{ width:40%; }
           .rapport-doc .rp-goal-mark{ width:22%; }
           .rapport-doc .rp-goal-mark .rp-ar{ font-size:13px; }
+          /* Five columns do not fit: the comment goes under its subject. */
+          .rapport-doc .rp-year, .rapport-doc .rp-year thead, .rapport-doc .rp-year tbody{ display:block; }
+          .rapport-doc .rp-year tr{ display:grid; grid-template-columns:1.35fr 1fr 1fr 1.1fr; gap:4px; margin-bottom:12px; }
+          .rapport-doc .rp-year .rp-subject, .rapport-doc .rp-year .rp-result{ width:auto; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px 3px; }
+          .rapport-doc .rp-year th{ padding:8px 2px; font-size:12px; }
+          .rapport-doc .rp-year th .rp-nl{ font-size:9.5px; }
+          .rapport-doc .rp-year .rp-comment{ grid-column:1 / -1; min-height:0; }
+          .rapport-doc .rp-year .rp-comment:empty, .rapport-doc .rp-year .rp-year-comment{ display:none; }
+          .rapport-doc .rp-year .rp-sem{ font-size:14px; }
+          .rapport-doc .rp-year .rp-sem.rp-mark, .rapport-doc .rp-year .rp-result.rp-mark{ font-size:11px; }
           .rapport-doc .rp-signs{ gap:10px; margin-top:36px; font-size:12px; }
         }
       `}</style>
 
       <div className="rapport-doc">
+        {draft && <div className="rp-draft">CONCEPT: nog niet gepubliceerd</div>}
         <div className="rp-head">
           <div className="rp-brand">
             {logoUrl
@@ -188,6 +217,7 @@ export default function RapportDocument({
             <div className="rp-lab">العام الدراسيّ / Schooljaar</div>
             <div className="rp-val"><span dir="ltr">{schoolYearName}</span><br /><small>{kind === 'doelen'
               ? <>تقرير العمل اليومي {semester} / Rapport dagelijks werk {semester}</>
+              : kind === 'eind' ? <>التقرير النهائي / Eindrapport</>
               : <>تقرير الفصل {semester} / Rapport semester {semester}</>}</small></div>
           </div>
           <div>
@@ -235,7 +265,45 @@ export default function RapportDocument({
               </div>
             </div>
           )
-        }) : (
+        }) : kind === 'eind' ? (
+        <>
+        <table className="rp-year">
+          <thead>
+            <tr>
+              <th>الموضوع<span className="rp-nl">Vak</span></th>
+              <th>الفصل 1<span className="rp-nl">Semester 1</span></th>
+              <th>الفصل 2<span className="rp-nl">Semester 2</span></th>
+              <th>النتيجة النهائية<span className="rp-nl">Eindresultaat</span></th>
+              <th className="rp-year-comment">ملاحظات المعلّم(ة)<span className="rp-nl">Commentaar vakleerkracht</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((ln, i) => {
+              const ar = arabicFor(ln.subjectNl)
+              return (
+                <tr key={i}>
+                  <td className="rp-subject">
+                    {ar && <div className="rp-ar">{ar}</div>}
+                    <div className="rp-nl2" dir="auto">{ln.subjectNl}</div>
+                  </td>
+                  <ResultCell mode={mode} result={ln.s1?.result ?? null} mark={ln.s1?.mark} className="rp-sem" />
+                  <ResultCell mode={mode} result={ln.s2?.result ?? null} mark={ln.s2?.mark} className="rp-sem" />
+                  <ResultCell mode={mode} result={ln.result} mark={ln.mark} />
+                  <td className="rp-comment">{ln.comment}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {mode === 'score' && (
+          <p className="rp-year-note" dir="ltr">
+            Eindresultaat = gemiddelde van semester 1 en semester 2.
+            {lines.some(ln => ln.result !== null && ((ln.s1?.result ?? null) === null) !== ((ln.s2?.result ?? null) === null)) &&
+              ' Een vak met een resultaat in maar één semester krijgt dat resultaat.'}
+          </p>
+        )}
+        </>
+        ) : (
         <table>
           <thead>
             <tr>
@@ -253,13 +321,7 @@ export default function RapportDocument({
                     {ar && <div className="rp-ar">{ar}</div>}
                     <div className="rp-nl2" dir="auto">{ln.subjectNl}</div>
                   </td>
-                  {mode === 'mark'
-                    ? <td className="rp-result rp-mark">{(() => {
-                        // The gradebook score is never printed in mark mode.
-                        const m = markLabel(ln.mark)
-                        return m ? <><div className="rp-ar">{m.ar}</div><div>{m.nl}</div></> : null
-                      })()}</td>
-                    : <td className="rp-result">{fmtResult(ln.result)}</td>}
+                  <ResultCell mode={mode} result={ln.result} mark={ln.mark} />
                   <td className="rp-comment">{ln.comment}</td>
                 </tr>
               )

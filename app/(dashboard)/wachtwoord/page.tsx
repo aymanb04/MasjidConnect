@@ -23,7 +23,7 @@ import { supabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader } from '@/components/ui/PageShell'
 import { KeyRound, Loader2, CheckCircle2, Eye, EyeOff } from 'lucide-react'
-import { policyProblem, clearMustChangePassword } from '@/lib/password'
+import { policyProblem, signInProblem, clearMustChangePassword } from '@/lib/password'
 
 export default function WachtwoordPage() {
   const { profile, loading } = useProfile()
@@ -64,7 +64,7 @@ export default function WachtwoordPage() {
       password: current,
     })
     if (checkErr) {
-      setError('Je huidige wachtwoord klopt niet.')
+      setError(signInProblem(checkErr, 'Je huidige wachtwoord klopt niet.'))
       setSaving(false)
       return
     }

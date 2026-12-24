@@ -1,5 +1,6 @@
 'use client'
 
+import { schoolYearFor } from '@/lib/school-year'
 import { toast } from '@/lib/toast'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -526,12 +527,9 @@ function AddMoskeeModal({ onClose, onCreated }: { onClose: () => void; onCreated
         return
       }
 
-      const year = new Date().getFullYear()
       const { error: yearErr } = await supabase.from('school_years').insert({
         tenant_id: tenant!.id,
-        name: `${year}-${year + 1}`,
-        start_date: `${year}-09-01`,
-        end_date: `${year + 1}-06-30`,
+        ...schoolYearFor(new Date()),
         is_active: true,
       })
       // The school exists from here on: say what is missing, don't invite a retry.

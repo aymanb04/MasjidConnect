@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, dueInfo, formatDate, type DueBucket } from '@/lib/utils'
+import { getDeadlineLabel, dueInfo, formatDate, type DueBucket, isHandedInViaApp } from '@/lib/utils'
 import { BookOpen, FileText, GraduationCap, Users, Clock, CheckCircle2, AlertCircle, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { AnnouncementsCard } from '@/components/features/announcements/AnnouncementsCard'
 import { AttendanceAlertsCard } from '@/components/features/attendance/AttendanceAlertsCard'
+import { MyLessonsCard } from '@/components/features/attendance/MyLessonsCard'
 import { StudentNotesCard } from '@/components/features/notes/StudentNotesCard'
 import { RecentNotesCard } from '@/components/features/notes/RecentNotesCard'
 import { WeekSummaryCard } from '@/components/features/weekly/WeekSummaryCard'
@@ -25,6 +26,7 @@ export default function DashboardPage() {
   const [data, setData] = useState<any>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
+  const [hasTimetable, setHasTimetable] = useState(true)
 
   useEffect(() => {
     if (!profile) return
@@ -40,6 +42,15 @@ export default function DashboardPage() {
     setError(null)
     // One round-trip instead of a query waterfall (migration 20).
     const { data: d, error: rpcError } = await supabase.rpc('get_dashboard_data')
+    // Uploads that broke off. The counts above take them for handed in, so say it.
+    let unfinished: { id: string; title: string }[] = [], draftCount = 0
+    if (role === 'student') {
+      const { data: drafts, error: draftErr } = await supabase.from('submissions')
+        .select('assignment_id, assignments(title, allow_file_submission, allow_text_submission)').eq('student_id', profile!.id).eq('status', 'draft')
+      if (draftErr) console.error(draftErr)   // extra line only: the dashboard itself still loads
+      draftCount = drafts?.length ?? 0
+      unfinished = (drafts ?? []).filter((s: any) => s.assignments && isHandedInViaApp(s.assignments)).map((s: any) => ({ id: s.assignment_id, title: s.assignments.title }))
+    }
     if (rpcError || !d) {
       console.error(rpcError)
       setError(rpcError ?? new Error('empty dashboard payload'))
@@ -51,8 +62,9 @@ export default function DashboardPage() {
       setData({
         enrollments: (d.classes ?? []).map((c: any) => ({ classes: c })),
         assignments: (d.open_assignments ?? []).map((a: any) => ({ ...a, classes: { name: a.class_name } })),
-        openCount: d.open_count,
-        submittedCount: d.submitted_count,
+        openCount: (d.open_count ?? 0) + unfinished.length,
+        submittedCount: Math.max(0, (d.submitted_count ?? 0) - draftCount),
+        unfinished,
         // Leeg zolang migratie 40 niet gedraaid is -- de kaart toont dan niets
         // in plaats van te breken.
         notes: d.notes ?? [],
@@ -87,7 +99,7 @@ export default function DashboardPage() {
   const role = profile?.role
 
   if (role === 'student') {
-    const { enrollments, assignments, openCount, submittedCount, notes } = data
+    const { enrollments, assignments, openCount, submittedCount, notes, unfinished } = data
     return (
       <div className="animate-slide-up">
         <div className="page-header">
@@ -96,6 +108,12 @@ export default function DashboardPage() {
         </div>
         <AnnouncementsCard profile={profile!} />
         <StudentNotesCard notes={notes} />
+        {(unfinished ?? []).map((u: any) => (
+          <Link key={u.id} href={`/huiswerk/${u.id}`} role="status"
+            className="mb-4 block rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:border-amber-300">
+            <strong>{u.title}</strong> is nog niet ingediend: het versturen is niet gelukt. Tik hier om het opnieuw te proberen.
+          </Link>
+        ))}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           <Link href="/klassen" className="stat-card hover:border-primary-200 transition-colors"><div className="stat-icon bg-primary-50"><GraduationCap className="text-primary-600" size={22}/></div><div><div className="text-2xl font-semibold text-gray-900">{enrollments?.length ?? 0}</div><div className="text-sm text-gray-500">Klassen</div></div></Link>
           <Link href="/huiswerk" className="stat-card hover:border-primary-200 transition-colors"><div className="stat-icon bg-amber-50"><Clock className="text-amber-600" size={22}/></div><div><div className="text-2xl font-semibold text-gray-900">{openCount ?? assignments?.length ?? 0}</div><div className="text-sm text-gray-500">Openstaand huiswerk</div></div></Link>
@@ -107,7 +125,7 @@ export default function DashboardPage() {
             <Link href="/huiswerk" className="text-sm text-primary-600 hover:text-primary-700 font-medium">Alles zien →</Link>
           </div>
           {!assignments?.length ? (
-            <div className="text-center py-8"><CheckCircle2 size={32} className="mx-auto mb-2 text-green-400"/><p className="text-sm text-gray-400">Geen openstaand huiswerk!</p></div>
+            <div className="text-center py-8"><CheckCircle2 size={32} className="mx-auto mb-2 text-green-400"/><p className="text-sm text-gray-400">{unfinished?.length ? 'Geen ander openstaand huiswerk.' : 'Geen openstaand huiswerk!'}</p></div>
           ) : (
             /* Grouped by when it is due, soonest first: a pupil (and the parent
                next to them) sees what is for this week without reading dates. */
@@ -171,6 +189,7 @@ export default function DashboardPage() {
           <h1 className="page-title">Salam {profile?.first_name} 👋</h1>
           <p className="page-subtitle">Overzicht van uw klassen</p>
         </div>
+        <MyLessonsCard teacherId={profile!.id} onTimetable={setHasTimetable} />
         <AnnouncementsCard profile={profile!} />
         <AttendanceAlertsCard profile={profile!} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
@@ -178,7 +197,8 @@ export default function DashboardPage() {
           <Link href="/huiswerk" className="stat-card hover:border-primary-200 transition-colors"><div className="stat-icon bg-blue-50"><FileText className="text-blue-600" size={22}/></div><div><div className="text-2xl font-semibold text-gray-900">{assignmentCount ?? 0}</div><div className="text-sm text-gray-500">Opdrachten aangemaakt</div></div></Link>
           <Link href="/huiswerk" className="stat-card hover:border-primary-200 transition-colors"><div className="stat-icon bg-amber-50"><AlertCircle className="text-amber-600" size={22}/></div><div><div className="text-2xl font-semibold text-gray-900">{submissionCount ?? 0}</div><div className="text-sm text-gray-500">Te beoordelen taken</div></div></Link>
         </div>
-        <div className="card p-6">
+        {/* Without lesson times MyLessonsCard already lists the classes. */}
+        {hasTimetable && <div className="card p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold text-gray-900">Mijn klassen</h2>
             <Link href="/klassen" className="text-sm text-primary-600 font-medium">Alles zien →</Link>
@@ -191,7 +211,7 @@ export default function DashboardPage() {
               </Link>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     )
   }

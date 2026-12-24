@@ -90,7 +90,7 @@ export default function StudentScores() {
         return {
           key: 'a' + a.id, title: a.title, max: a.max_score,
           score: sub ? (scoreBySub[sub.id] ?? null) : null,
-          submitted: !!sub, kind: 'huiswerk' as const,
+          submitted: !!sub && sub.status !== 'draft', kind: 'huiswerk' as const,
         }
       })
     }
@@ -147,7 +147,9 @@ export default function StudentScores() {
         .eq('student_id', sid).in('category_id', manualIds)
       if (csErr) { console.error(csErr); setLoadErr(csErr); setLoading(false); return }
       ;(cs ?? []).forEach((r: any) => {
-        handmatig[r.category_id] = { earned: Number(r.score), max: Number(r.max_score) }
+        // Both semesters together, like the exams: this page is the year so far.
+        const sofar = handmatig[r.category_id] ?? { earned: 0, max: 0 }
+        handmatig[r.category_id] = { earned: sofar.earned + Number(r.score), max: sofar.max + Number(r.max_score) }
       })
     }
 

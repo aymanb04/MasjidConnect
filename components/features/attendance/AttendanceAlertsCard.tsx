@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase/singleton'
 import { format, parseISO, subDays } from 'date-fns'
 import { nl } from 'date-fns/locale'
 import Link from 'next/link'
+import { closureFor, type Closure } from '@/lib/my-lessons'
 import { AlertTriangle, CalendarX, ChevronDown, ChevronRight } from 'lucide-react'
 
 interface MissedItem {
@@ -79,7 +80,8 @@ export function AttendanceAlertsCard({ profile }: { profile: any }) {
     const cutoff = format(subDays(new Date(), 60), 'yyyy-MM-dd')
     const { data: sessions, error: sessionsErr } = await supabase
       .from('attendance_sessions')
-      .select('id, class_id, session_date')
+      .select('id, class_id, session_date, attendance_records!inner(id)')   // a list without marks is not taken
+      .limit(1, { referencedTable: 'attendance_records' })
       .in('class_id', classIds)
       .gte('session_date', cutoff)
       .order('session_date', { ascending: false })
@@ -92,6 +94,16 @@ export function AttendanceAlertsCard({ profile }: { profile: any }) {
       .in('class_id', classIds)
     if (roosterErr) { console.error(roosterErr); setLoaded(true); return }   // hide the card: half the data raises false alarms
 
+    // "Geen les" in the agenda: nothing was missed that day.
+    const { data: closures, error: closuresErr } = await supabase
+      .from('calendar_events')
+      .select('title, starts_on, ends_on, audience, group_id')
+      .eq('tenant_id', profile.tenant_id)
+      .eq('is_closure', true)
+      .gte('ends_on', format(subDays(new Date(), 7), 'yyyy-MM-dd'))
+    if (closuresErr) { console.error(closuresErr); setLoaded(true); return }   // hide the card: half the data raises false alarms
+    const groupOf = Object.fromEntries((classRows ?? []).map((c: any) => [c.id, c.group_id]))
+
     const marked = new Set((sessions ?? []).map((s: any) => `${s.class_id}|${s.session_date}`))
     const nowTime = format(new Date(), 'HH:mm:ss')
     const missedItems: MissedItem[] = []
@@ -102,6 +114,7 @@ export function AttendanceAlertsCard({ profile }: { profile: any }) {
       for (const r of (rooster ?? [])) {
         if (r.day_of_week !== dow) continue
         if (offset === 0 && nowTime < r.end_time) continue
+        if (closureFor((closures ?? []) as Closure[], dateStr, groupOf[r.class_id])) continue
         if (!marked.has(`${r.class_id}|${dateStr}`)) {
           missedItems.push({ classId: r.class_id, className: classNames[r.class_id] ?? '—', groupName: classGroup[r.class_id] ?? '', date: dateStr })
         }

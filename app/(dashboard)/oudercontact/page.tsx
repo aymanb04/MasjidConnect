@@ -254,16 +254,33 @@ function StaffView({ profile }: { profile: any }) {
     if (!preview.length) { setMsg({ kind: 'err', text: 'Kies een datum en een tijd "tot" die na "van" ligt.' }); return }
     setBusy('create'); setMsg(null)
     const step = parseInt(form.minutes) || 10
-    const { error } = await supabase.from('oudercontact_slots').insert(preview.map(t => ({
+    // Two families must not get the same teacher at the same time.
+    const { data: there, error: thereErr } = await supabase.from('oudercontact_slots').select('starts_at, ends_at')
+      .eq('teacher_id', teacherId)
+      .lt('starts_at', addMinutes(preview[preview.length - 1], step).toISOString()).gt('ends_at', preview[0].toISOString())
+    if (thereErr) { setBusy(null); console.error(thereErr); setMsg({ kind: 'err', text: 'Momenten aanmaken mislukt.' }); return }
+    const free = preview.filter(t => !(there ?? []).some((s: any) => new Date(s.starts_at) < addMinutes(t, step) && new Date(s.ends_at) > t))
+    const skipped = preview.length - free.length
+    if (!free.length) { setBusy(null); setMsg({ kind: 'err', text: 'Op die uren zijn er al momenten voor deze leerkracht. Er is niets aangemaakt.' }); await load(true); return }
+    const { error } = await supabase.from('oudercontact_slots').insert(free.map(t => ({
       tenant_id: profile.tenant_id, teacher_id: teacherId,
       starts_at: t.toISOString(), ends_at: addMinutes(t, step).toISOString(),
       capacity: 1, note: form.note.trim() || null,
     })))
     setBusy(null)
     if (error) { console.error(error); setMsg({ kind: 'err', text: 'Momenten aanmaken mislukt.' }); return }
-    setMsg({ kind: 'ok', text: `${preview.length} momenten aangemaakt op ${dayLabel(form.date)}.` })
+    setMsg({ kind: 'ok', text: `${free.length} ${free.length === 1 ? 'moment' : 'momenten'} aangemaakt op ${dayLabel(form.date)}.${skipped ? ` ${skipped} overgeslagen: die uren waren er al.` : ''}` })
     setShowForm(false); setDay(form.date)
     await load(true); setDay(form.date)
+  }
+
+  async function removeSlot(id: string) {
+    if (!(await ask('Dit moment verwijderen?'))) return
+    // A family can have booked it since this page was loaded; their booking would go with it.
+    const { data, error } = await supabase.from('oudercontact_bookings').select('id').eq('slot_id', id).limit(1)
+    if (error) { console.error(error); setMsg({ kind: 'err', text: 'Verwijderen mislukt. Probeer het opnieuw.' }); return }
+    if (data?.length) { await load(true); setMsg({ kind: 'err', text: 'Dit moment is intussen ingenomen. Het is niet verwijderd.' }); return }
+    await act(id, () => supabase.from('oudercontact_slots').delete().eq('id', id))
   }
 
   async function act(key: string, run: () => PromiseLike<{ error: any }>, okText?: string) {
@@ -401,7 +418,7 @@ function StaffView({ profile }: { profile: any }) {
                           className="no-print p-1 text-gray-400 hover:text-red-500" aria-label={`Inschrijving van ${pupilName[x.student_id] ?? 'leerling'} annuleren`}><X size={14} /></button>
                       ))}
                       {!b.length && (
-                        <button onClick={async () => { if (await ask('Dit moment verwijderen?')) act(s.id, () => supabase.from('oudercontact_slots').delete().eq('id', s.id)) }}
+                        <button onClick={() => removeSlot(s.id)}
                           className="no-print p-1 text-gray-400 hover:text-red-500" aria-label={`Moment ${hhmm(s.starts_at)} verwijderen`}><Trash2 size={14} /></button>
                       )}
                     </li>

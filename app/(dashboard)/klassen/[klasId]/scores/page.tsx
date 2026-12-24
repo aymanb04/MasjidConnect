@@ -1,17 +1,25 @@
 'use client'
 
 import { ask } from '@/lib/ask'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
-import { ArrowLeft, GraduationCap, Plus, X, Check, Pencil, Loader2, SlidersHorizontal, Target } from 'lucide-react'
+import { ArrowLeft, GraduationCap, Plus, X, Check, Loader2, SlidersHorizontal, Target } from 'lucide-react'
 import { format } from 'date-fns'
 import Link from 'next/link'
 import StudentScores from '@/components/features/scores/StudentScores'
+import { MarkCell, PointCell, type CellState } from '@/components/features/scores/PointCell'
+import { showScore } from '@/lib/parse-score'
+import { useUnsaved } from '@/lib/hooks/useUnsaved'
 import { computeResult, type GradeCategory } from '@/lib/grading'
+import { semester2Start } from '@/lib/rapport'
+import { currentSemester } from '@/lib/semester'
+
+/** Key of a beoordeling in catScoreMap: one per part and semester (migration 65). */
+const catKey = (categoryId: string, semester: number) => `${categoryId}:${semester}`
 
 // Route entry: students get the read-only self-scoped view; staff get the full
 // editable gradebook below.
@@ -41,8 +49,6 @@ function StaffScoresPage() {
   const [showNewTest, setShowNewTest] = useState(false)
   const [newTest, setNewTest]         = useState({ title: '', max_score: '20', test_date: new Date().toISOString().slice(0, 10) })
   const [creatingTest, setCreatingTest] = useState(false)
-  const [editingTestCell, setEditingTestCell] = useState<{ studentId: string; testId: string } | null>(null)
-  const [editTestScore, setEditTestScore]     = useState('')
 
   // Handmatige beoordelingen (migration 34): the categories a class grades by
   // judgement rather than by points -- progressie, tajweed, inzet.
@@ -53,13 +59,8 @@ function StaffScoresPage() {
   const [allCats, setAllCats]           = useState<GradeCategory[]>([])
   const [manualCats, setManualCats]     = useState<any[]>([])
   const [catScoreMap, setCatScoreMap]   = useState<Record<string, Record<string, { score: number; max_score: number }>>>({})
-  const [savingCat, setSavingCat]       = useState<string | null>(null)
+  const [catSem, setCatSem]             = useState<1 | 2>(1)
 
-  // Inline edit state for exam card
-  const [editingCell, setEditingCell] = useState<{ studentId: string; semester: 1 | 2 } | null>(null)
-  const [editScore, setEditScore]     = useState('')
-  const [editMaxScore, setEditMaxScore] = useState('20')
-  const [savingCell, setSavingCell]   = useState(false)
   // Set right after an exam mark is saved in a class whose weighting has no
   // Examen part: the mark is stored but counts nowhere, so ask once whether it
   // should. "Nee" is remembered per class in this browser so it doesn't nag.
@@ -68,7 +69,17 @@ function StaffScoresPage() {
   // closed its cell regardless of the result, so a refused save looked identical
   // to a successful one until the page was reloaded.
   const [saveErr, setSaveErr]         = useState('')
-  const scoreInputRef = useRef<HTMLInputElement>(null)
+  // Cells with something that is not saved: "test|…", "exam|…", "S1|…", "S2|…".
+  const [waiting, setWaiting] = useState<Record<string, CellState>>({})
+  const track = (key: string) => (state: CellState) => setWaiting(prev => {
+    if ((prev[key] ?? null) === state) return prev
+    const next = { ...prev }
+    if (state) next[key] = state; else delete next[key]
+    return next
+  })
+  useUnsaved(Object.keys(waiting).length > 0, 'Er staan punten op deze pagina die nog niet bewaard zijn. Toch weggaan?', true)
+  const otherSem = catSem === 1 ? 2 : 1
+  const otherFailed = Object.entries(waiting).filter(([k, v]) => v === 'failed' && k.startsWith(`S${otherSem}|`)).length
 
   useEffect(() => {
     if (!profile || !klasId) return
@@ -80,18 +91,13 @@ function StaffScoresPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on the listed deps; the loader is not memoised
   }, [profile, klasId])
 
-  // Focus score input when edit cell opens
-  useEffect(() => {
-    if (editingCell) scoreInputRef.current?.focus()
-  }, [editingCell])
-
   async function loadData() {
     const supabase = getSupabase()
     setLoading(true)
     setLoadErr(null)
 
     const [{ data: k, error: kErr }, { data: studentRows, error: sErr }, { data: a, error: aErr }, { data: exams, error: eErr }] = await Promise.all([
-      supabase.from('classes').select('id, name, color').eq('id', klasId).single(),
+      supabase.from('classes').select('id, name, color, school_year_id').eq('id', klasId).single(),
       supabase.from('class_students')
         .select('profiles!class_students_student_id_fkey(id, first_name, last_name)')
         .eq('class_id', klasId),
@@ -126,14 +132,16 @@ function StaffScoresPage() {
     const manual = cats.filter((c: any) => c.source === 'handmatig')
     setManualCats(manual)
     if (manual.length) {
+      try { setCatSem(currentSemester(await semester2Start(k!.school_year_id))) }
+      catch (e) { console.error(e); setLoadErr(e); setLoading(false); return }
       const { data: cs, error: csErr } = await supabase
-        .from('category_scores').select('category_id, student_id, score, max_score')
+        .from('category_scores').select('category_id, student_id, semester, score, max_score')
         .in('category_id', manual.map((c: any) => c.id))
       if (csErr) { console.error(csErr); setLoadErr(csErr); setLoading(false); return }
       const cm: Record<string, Record<string, { score: number; max_score: number }>> = {}
       cs?.forEach((r: any) => {
         if (!cm[r.student_id]) cm[r.student_id] = {}
-        cm[r.student_id][r.category_id] = { score: Number(r.score), max_score: Number(r.max_score) }
+        cm[r.student_id][catKey(r.category_id, r.semester)] = { score: Number(r.score), max_score: Number(r.max_score) }
       })
       setCatScoreMap(cm)
     } else {
@@ -169,11 +177,19 @@ function StaffScoresPage() {
     }
 
     if (studentList.length && assignmentList.length) {
-      const { data: subs, error: subsErr } = await supabase
-        .from('submissions')
-        .select('id, student_id, assignment_id, status')
-        .in('assignment_id', assignmentList.map((x: any) => x.id))
-      if (subsErr) { console.error(subsErr); setLoadErr(subsErr); setLoading(false); return }
+      // In pages: one answer holds 1000 rows at most, and a full class reaches that
+      // late in the year. A draft (upload that broke off) is not handed in.
+      const subs: any[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error: subsErr } = await supabase
+          .from('submissions')
+          .select('id, student_id, assignment_id, status')
+          .in('assignment_id', assignmentList.map((x: any) => x.id))
+          .neq('status', 'draft').order('id').range(from, from + 999)
+        if (subsErr) { console.error(subsErr); setLoadErr(subsErr); setLoading(false); return }
+        subs.push(...(page ?? []))
+        if ((page?.length ?? 0) < 1000) break
+      }
 
       // The ids go into the URL, and somewhere between 300 and 400 of them the
       // request is refused outright (measured 2026-10-22). Without the chunks
@@ -248,8 +264,12 @@ function StaffScoresPage() {
     }
     const handmatig: Record<string, { earned: number; max: number }> = {}
     for (const c of manualCats) {
-      const cs = catScoreMap[studentId]?.[c.id]
-      if (cs) handmatig[c.id] = { earned: cs.score, max: cs.max_score }
+      for (const sem of [1, 2]) {
+        const cs = catScoreMap[studentId]?.[catKey(c.id, sem)]
+        if (!cs) continue
+        const sofar = handmatig[c.id] ?? { earned: 0, max: 0 }
+        handmatig[c.id] = { earned: sofar.earned + cs.score, max: sofar.max + cs.max_score }
+      }
     }
     return computeResult(allCats, {
       huiswerk: { earned: hwEarned, max: hwMax },
@@ -336,31 +356,19 @@ function StaffScoresPage() {
     setTests(prev => prev.filter(t => t.id !== testId))
   }
 
-  async function saveTestScore(studentId: string, test: any) {
-    const score = parseFloat(editTestScore)
-    // Was a bare `return` with no feedback: an out-of-range or non-numeric entry
-    // just closed the cell and the teacher never learned why nothing changed.
-    if (isNaN(score) || score < 0 || score > Number(test.max_score)) {
-      setSaveErr(`Geef een score tussen 0 en ${test.max_score}.`)
-      return
-    }
+  // The three saves below answer null when saved, or why not: the cell itself
+  // shows it, next to the typed value (components/features/scores/PointCell).
+  async function saveTestScore(studentId: string, test: any, score: number): Promise<string | null> {
     const { data, error } = await getSupabase().from('test_scores').upsert(
       { test_id: test.id, student_id: studentId, score },
       { onConflict: 'test_id,student_id' }
     ).select().single()
-    // setEditingTestCell(null) used to run unconditionally, so on a DB error the
-    // cell closed showing the OLD value as though the new one had been saved.
-    if (error || !data) {
-      console.error(error)
-      setSaveErr('Score kon niet worden opgeslagen. Probeer het opnieuw.')
-      return
-    }
-    setSaveErr('')
+    if (error || !data) { console.error(error); return 'probeer opnieuw' }
     setTestScoreMap(prev => ({
       ...prev,
       [studentId]: { ...(prev[studentId] ?? {}), [test.id]: { id: data.id, score: Number(data.score) } },
     }))
-    setEditingTestCell(null)
+    return null
   }
 
   async function deleteTestScore(studentId: string, testId: string) {
@@ -404,59 +412,39 @@ function StaffScoresPage() {
   // One mark per pupil per category. Blank clears it, which matters: a category
   // with no mark is skipped and its weight redistributed, so "leeg" is a real
   // state and not the same as a zero.
-  async function saveCategoryScore(studentId: string, cat: any, raw: string) {
-    const key = `${studentId}:${cat.id}`
-    const max = catScoreMap[studentId]?.[cat.id]?.max_score ?? 10
-    setSavingCat(key); setSaveErr(null)
+  async function saveCategoryScore(studentId: string, cat: any, semester: 1 | 2, score: number | null): Promise<string | null> {
+    const mapKey = catKey(cat.id, semester)
+    const max = catScoreMap[studentId]?.[mapKey]?.max_score ?? 10
 
-    if (raw.trim() === '') {
+    if (score === null) {
       const { error } = await getSupabase().from('category_scores')
-        .delete().eq('category_id', cat.id).eq('student_id', studentId)
-      setSavingCat(null)
-      if (error) { setSaveErr('Beoordeling verwijderen mislukt.'); return }
+        .delete().eq('category_id', cat.id).eq('student_id', studentId).eq('semester', semester)
+      if (error) { console.error(error); return 'probeer opnieuw' }
       setCatScoreMap(prev => {
         const next = { ...prev, [studentId]: { ...(prev[studentId] ?? {}) } }
-        delete next[studentId][cat.id]
+        delete next[studentId][mapKey]
         return next
       })
-      return
+      return null
     }
 
-    const score = Number(raw.replace(',', '.'))
-    if (!Number.isFinite(score) || score < 0 || score > max) {
-      setSavingCat(null)
-      setSaveErr(`Geef een cijfer tussen 0 en ${max}.`)
-      return
-    }
+    if (score > max) return `0 tot ${max}`
     const { error } = await getSupabase().from('category_scores').upsert(
-      { category_id: cat.id, student_id: studentId, score, max_score: max },
-      { onConflict: 'category_id,student_id' },
+      { category_id: cat.id, student_id: studentId, semester, score, max_score: max },
+      { onConflict: 'category_id,student_id,semester' },
     )
-    setSavingCat(null)
-    if (error) { setSaveErr('Beoordeling opslaan mislukt.'); return }
+    if (error) { console.error(error); return 'probeer opnieuw' }
     setCatScoreMap(prev => ({
-      ...prev, [studentId]: { ...(prev[studentId] ?? {}), [cat.id]: { score, max_score: max } },
+      ...prev, [studentId]: { ...(prev[studentId] ?? {}), [mapKey]: { score, max_score: max } },
     }))
+    return null
   }
 
   function getExam(studentId: string, semester: 1 | 2) {
     return examScores.find(e => e.student_id === studentId && e.semester === semester) ?? null
   }
 
-  function openEdit(studentId: string, semester: 1 | 2, existing?: any) {
-    setEditingCell({ studentId, semester })
-    setEditScore(existing ? String(existing.score) : '')
-    setEditMaxScore(existing ? String(existing.max_score) : '20')
-  }
-
-  async function saveExamScore(studentId: string, semester: 1 | 2) {
-    const score    = parseFloat(editScore)
-    const maxScore = parseFloat(editMaxScore)
-    if (isNaN(score) || isNaN(maxScore) || maxScore <= 0 || score < 0 || score > maxScore) {
-      setSaveErr('Geef een geldige score (0 t/m het maximum).')
-      return
-    }
-    setSavingCell(true)
+  async function saveExamScore(studentId: string, semester: 1 | 2, score: number, maxScore: number): Promise<string | null> {
     const { data, error } = await getSupabase()
       .from('exam_scores')
       .upsert(
@@ -465,21 +453,13 @@ function StaffScoresPage() {
       )
       .select()
       .single()
-    setSavingCell(false)
-    // Same pattern as saveTestScore: the cell used to close unconditionally, so
-    // a refused write was indistinguishable from a successful one.
-    if (error || !data) {
-      console.error(error)
-      setSaveErr('Punt kon niet worden opgeslagen. Probeer het opnieuw.')
-      return
-    }
-    setSaveErr('')
+    if (error || !data) { console.error(error); return 'probeer opnieuw' }
     setExamScores(prev => [
       ...prev.filter(e => !(e.student_id === studentId && e.semester === semester)),
       data,
     ])
-    setEditingCell(null)
     if (!allCats.some(c => c.source === 'examen') && !examDeclined()) setAskExamCounts(true)
+    return null
   }
 
   const examDeclinedKey = `mc:exam-not-counted:${klasId}`
@@ -675,57 +655,12 @@ function StaffScoresPage() {
                       })}
                       {tests.map((t: any) => {
                         const ts = testScoreMap[s.id]?.[t.id]
-                        const isEditing = editingTestCell?.studentId === s.id && editingTestCell?.testId === t.id
                         return (
                           <td key={t.id} className="px-3 py-2 text-center bg-amber-50/30">
-                            {isEditing ? (
-                              <div className="flex items-center gap-1 justify-center">
-                                <input
-                                  type="number" autoFocus min="0" max={t.max_score}
-                                  value={editTestScore}
-                                  onChange={e => setEditTestScore(e.target.value)}
-                                  onKeyDown={e => {
-                                    if (e.key === 'Enter') saveTestScore(s.id, t)
-                                    if (e.key === 'Escape') setEditingTestCell(null)
-                                  }}
-                                  className="input w-16 text-center text-xs py-1"
-                                  placeholder={`/${t.max_score}`}
-                                />
-                                <button onClick={() => saveTestScore(s.id, t)}
-                                  className="text-green-600 hover:text-green-700 p-0.5" title="Opslaan (Enter)">
-                                  <Check size={13} />
-                                </button>
-                                <button onClick={() => setEditingTestCell(null)}
-                                  className="text-gray-400 hover:text-gray-600 p-0.5" title="Annuleren (Esc)">
-                                  <X size={13} />
-                                </button>
-                              </div>
-                            ) : ts ? (
-                              <div className="flex items-center gap-1 justify-center group">
-                                <span className={`inline-block px-2 py-0.5 rounded-lg text-xs font-medium ${scoreColor(ts.score, Number(t.max_score))}`}>
-                                  {fmt(ts.score, Number(t.max_score))}
-                                </span>
-                                <button
-                                  onClick={() => { setEditingTestCell({ studentId: s.id, testId: t.id }); setEditTestScore(String(ts.score)) }}
-                                  className="text-gray-400 hover:text-gray-500 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
-                                  title="Bewerken">
-                                  <Pencil size={11} />
-                                </button>
-                                <button onClick={() => deleteTestScore(s.id, t.id)}
-                                  className="text-gray-400 hover:text-red-400 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
-                                  title="Verwijderen">
-                                  <X size={11} />
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                onClick={() => { setEditingTestCell({ studentId: s.id, testId: t.id }); setEditTestScore('') }}
-                                className="mx-auto flex h-8 w-14 items-center justify-center rounded-lg border border-dashed border-gray-300 text-gray-400 transition-colors hover:border-amber-400 hover:bg-amber-50 hover:text-amber-600"
-                                title="Score invoeren"
-                                aria-label={`Score invoeren voor ${s.first_name} ${s.last_name}`}>
-                                <Plus size={13} />
-                              </button>
-                            )}
+                            <PointCell label={`Score invoeren voor ${s.first_name} ${s.last_name}`}
+                              score={ts ? ts.score : null} max={Number(t.max_score)}
+                              chip={{ className: scoreColor(ts?.score ?? null, Number(t.max_score)), text: fmt(ts?.score ?? null, Number(t.max_score)) ?? '' }}
+                              onSave={score => saveTestScore(s.id, t, score)} onDelete={() => deleteTestScore(s.id, t.id)} onState={track(`test|${s.id}|${t.id}`)} />
                           </td>
                         )
                       })}
@@ -786,12 +721,25 @@ function StaffScoresPage() {
       {/* ── Beoordelingen card (handmatige categorieën uit de puntenverdeling) ── */}
       {students.length > 0 && manualCats.length > 0 && (
         <div className="card overflow-hidden mt-6">
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-primary-50/60">
-            <SlidersHorizontal size={16} className="text-primary-600"/>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-border bg-primary-50/60">
+            <SlidersHorizontal size={16} className="text-primary-600 flex-shrink-0"/>
             <h2 className="font-semibold text-sm text-gray-800">Beoordelingen</h2>
-            <span className="text-xs text-gray-400 ml-1">
+            <span className="text-xs text-gray-500 order-last w-full sm:order-none sm:w-auto sm:ml-1">
               Uit de puntenverdeling van deze klas. Leeg laten = telt nog niet mee.
             </span>
+            {otherFailed > 0 && (
+              <span role="alert" className="text-xs font-medium text-red-600 order-last w-full">
+                {otherFailed === 1 ? '1 beoordeling' : `${otherFailed} beoordelingen`} van semester {otherSem} {otherFailed === 1 ? 'is' : 'zijn'} niet bewaard. Klik op S{otherSem}.
+              </span>
+            )}
+            <div role="radiogroup" aria-label="Semester van de beoordelingen" className="ml-auto flex flex-shrink-0 rounded-lg border border-border overflow-hidden bg-white">
+              {([1, 2] as const).map(s => (
+                <button key={s} role="radio" aria-checked={catSem === s} aria-label={`Semester ${s}`} onClick={() => setCatSem(s)}
+                  className={`px-3 py-2 text-xs font-medium ${catSem === s ? 'bg-primary-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+                  S{s}
+                </button>
+              ))}
+            </div>
           </div>
           <ScrollX>
             <table className="w-full text-sm">
@@ -813,24 +761,18 @@ function StaffScoresPage() {
                   <tr key={s.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-4 py-3 text-gray-800 sticky left-0 bg-white z-10">{s.first_name} {s.last_name}</td>
                     {manualCats.map((c: any) => {
-                      const cur = catScoreMap[s.id]?.[c.id]
-                      const busy = savingCat === `${s.id}:${c.id}`
                       return (
                         <td key={c.id} className="px-4 py-2 text-center">
-                          <div className="inline-flex items-center gap-1">
-                            <input
-                              type="text" inputMode="decimal"
-                              defaultValue={cur ? String(cur.score) : ''}
-                              onBlur={e => {
-                                const v = e.target.value
-                                const same = cur ? String(cur.score) === v.trim() : v.trim() === ''
-                                if (!same) saveCategoryScore(s.id, c, v)
-                              }}
-                              placeholder="—"
-                              className="input text-sm w-16 text-center py-1"
-                            />
-                            {busy && <Loader2 size={12} className="animate-spin text-gray-400"/>}
-                          </div>
+                          {/* Both semesters stay mounted: a value that is not saved yet survives switching. */}
+                          {([1, 2] as const).map(sem => {
+                            const cur = catScoreMap[s.id]?.[catKey(c.id, sem)]
+                            return (
+                              <div key={sem} hidden={sem !== catSem}>
+                                <MarkCell label={`${c.name} van ${s.first_name} ${s.last_name}, semester ${sem}`}
+                                  score={cur ? Number(cur.score) : null} onSave={v => saveCategoryScore(s.id, c, sem, v)} onState={track(`S${sem}|${s.id}|${c.id}`)} />
+                              </div>
+                            )
+                          })}
                         </td>
                       )
                     })}
@@ -980,83 +922,12 @@ function StaffScoresPage() {
 
                     {([1, 2] as const).map(sem => {
                       const exam      = getExam(s.id, sem)
-                      const isEditing = editingCell?.studentId === s.id && editingCell?.semester === sem
-
                       return (
                         <td key={sem} className="px-4 py-2 text-center">
-                          {isEditing ? (
-                            /* ── inline edit ── */
-                            <div className="flex items-center gap-1 justify-center">
-                              <input
-                                ref={scoreInputRef}
-                                type="number"
-                                value={editScore}
-                                onChange={e => setEditScore(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') saveExamScore(s.id, sem); if (e.key === 'Escape') setEditingCell(null) }}
-                                className="input w-16 text-center text-xs py-1"
-                                placeholder="Score"
-                                min="0"
-                              />
-                              <span className="text-gray-400 text-xs">/</span>
-                              <input
-                                type="number"
-                                value={editMaxScore}
-                                onChange={e => setEditMaxScore(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') saveExamScore(s.id, sem); if (e.key === 'Escape') setEditingCell(null) }}
-                                className="input w-16 text-center text-xs py-1"
-                                placeholder="Max"
-                                min="1"
-                              />
-                              <button
-                                onClick={() => saveExamScore(s.id, sem)}
-                                disabled={savingCell}
-                                className="text-green-600 hover:text-green-700 p-0.5 transition-colors"
-                                title="Opslaan (Enter)"
-                              >
-                                {savingCell
-                                  ? <Loader2 size={13} className="animate-spin"/>
-                                  : <Check size={13}/>}
-                              </button>
-                              <button
-                                onClick={() => setEditingCell(null)}
-                                className="text-gray-400 hover:text-gray-600 p-0.5 transition-colors"
-                                title="Annuleren (Esc)"
-                              >
-                                <X size={13}/>
-                              </button>
-                            </div>
-                          ) : exam ? (
-                            /* ── existing score ── */
-                            <div className="flex items-center gap-1 justify-center group">
-                              <span className={`inline-block px-2.5 py-0.5 rounded-lg text-xs font-semibold ${scoreColor(exam.score, exam.max_score)}`}>
-                                {exam.score}/{exam.max_score}
-                              </span>
-                              <button
-                                onClick={() => openEdit(s.id, sem, exam)}
-                                className="text-gray-400 hover:text-gray-500 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
-                                title="Bewerken"
-                              >
-                                <Pencil size={11}/>
-                              </button>
-                              <button
-                                onClick={() => deleteExamScore(s.id, sem)}
-                                className="text-gray-400 hover:text-red-400 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
-                                title="Verwijderen"
-                              >
-                                <X size={11}/>
-                              </button>
-                            </div>
-                          ) : (
-                            /* ── empty cell ── */
-                            <button
-                              onClick={() => openEdit(s.id, sem)}
-                              className="mx-auto flex h-8 w-14 items-center justify-center rounded-lg border border-dashed border-gray-300 text-gray-400 transition-colors hover:border-amber-400 hover:bg-amber-50 hover:text-amber-600"
-                              title="Score invoeren"
-                              aria-label={`Examenscore invoeren voor ${s.first_name} ${s.last_name}`}
-                            >
-                              <Plus size={13}/>
-                            </button>
-                          )}
+                          <PointCell askMax label={`Examenscore S${sem} van ${s.first_name} ${s.last_name}`}
+                            score={exam ? Number(exam.score) : null} max={exam ? Number(exam.max_score) : 20}
+                            chip={{ className: scoreColor(exam?.score ?? null, exam?.max_score ?? null), text: exam ? `${showScore(Number(exam.score))}/${showScore(Number(exam.max_score))}` : '' }}
+                            onSave={(score, max) => saveExamScore(s.id, sem, score, max)} onDelete={() => deleteExamScore(s.id, sem)} onState={track(`exam|${s.id}|${sem}`)} />
                         </td>
                       )
                     })}

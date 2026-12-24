@@ -82,6 +82,17 @@ export function getRoleBadge(role: string): { label: string; color: string } {
   return map[role] ?? { label: role, color: 'bg-gray-100 text-gray-600' }
 }
 
+/** Text or at least one file. A row can be empty: the teacher scored it (migration 35), or an upload failed. */
+export function handedInSomething(sub: any): boolean {
+  if (!sub || sub.status === 'draft') return false
+  return String(sub.text_content ?? '').trim() !== '' || (sub.submission_files?.length ?? 0) > 0
+}
+
+/** False for a hand-in that broke off halfway: 'draft' = its files are not linked yet. */
+export function isHandedIn(sub: any): boolean {
+  return !!sub && sub.status !== 'draft' && (sub.status !== 'submitted' || handedInSomething(sub))
+}
+
 export function getSubmissionStatusBadge(status: string): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
     draft:     { label: 'Concept',    color: 'bg-gray-100 text-gray-600' },
