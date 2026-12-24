@@ -48,9 +48,14 @@ export async function clearMustChangePassword(supabase: SupabaseClient): Promise
   }
 }
 
+/** No answer came back, so what was asked may have happened after all. */
+export function noAnswer(error: { name?: string; status?: number }): boolean {
+  return error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500
+}
+
 /** Why signing in failed. Bad reception must not read as "wrong password". */
 export function signInProblem(error: { name?: string; status?: number; code?: string }, wrong: string): string {
-  if (error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500) {
+  if (noAnswer(error)) {
     return 'Geen verbinding met de server. Kijk je internet na en probeer het opnieuw.'
   }
   if (error.status === 429) return 'Te veel pogingen na elkaar op dit netwerk. Wacht vijf minuten en probeer het opnieuw. Je wachtwoord is niet geblokkeerd.'

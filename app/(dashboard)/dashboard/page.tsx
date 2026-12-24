@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, dueInfo, formatDate, type DueBucket } from '@/lib/utils'
+import { getDeadlineLabel, dueInfo, formatDate, type DueBucket, isHandedInViaApp } from '@/lib/utils'
 import { BookOpen, FileText, GraduationCap, Users, Clock, CheckCircle2, AlertCircle, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
 import { AnnouncementsCard } from '@/components/features/announcements/AnnouncementsCard'
@@ -43,12 +43,13 @@ export default function DashboardPage() {
     // One round-trip instead of a query waterfall (migration 20).
     const { data: d, error: rpcError } = await supabase.rpc('get_dashboard_data')
     // Uploads that broke off. The counts above take them for handed in, so say it.
-    let unfinished: { id: string; title: string }[] = []
+    let unfinished: { id: string; title: string }[] = [], draftCount = 0
     if (role === 'student') {
       const { data: drafts, error: draftErr } = await supabase.from('submissions')
-        .select('assignment_id, assignments(title)').eq('student_id', profile!.id).eq('status', 'draft')
+        .select('assignment_id, assignments(title, allow_file_submission, allow_text_submission)').eq('student_id', profile!.id).eq('status', 'draft')
       if (draftErr) console.error(draftErr)   // extra line only: the dashboard itself still loads
-      unfinished = (drafts ?? []).filter((s: any) => s.assignments).map((s: any) => ({ id: s.assignment_id, title: s.assignments.title }))
+      draftCount = drafts?.length ?? 0
+      unfinished = (drafts ?? []).filter((s: any) => s.assignments && isHandedInViaApp(s.assignments)).map((s: any) => ({ id: s.assignment_id, title: s.assignments.title }))
     }
     if (rpcError || !d) {
       console.error(rpcError)
@@ -62,7 +63,7 @@ export default function DashboardPage() {
         enrollments: (d.classes ?? []).map((c: any) => ({ classes: c })),
         assignments: (d.open_assignments ?? []).map((a: any) => ({ ...a, classes: { name: a.class_name } })),
         openCount: (d.open_count ?? 0) + unfinished.length,
-        submittedCount: Math.max(0, (d.submitted_count ?? 0) - unfinished.length),
+        submittedCount: Math.max(0, (d.submitted_count ?? 0) - draftCount),
         unfinished,
         // Leeg zolang migratie 40 niet gedraaid is -- de kaart toont dan niets
         // in plaats van te breken.
@@ -124,7 +125,7 @@ export default function DashboardPage() {
             <Link href="/huiswerk" className="text-sm text-primary-600 hover:text-primary-700 font-medium">Alles zien →</Link>
           </div>
           {!assignments?.length ? (
-            <div className="text-center py-8"><CheckCircle2 size={32} className="mx-auto mb-2 text-green-400"/><p className="text-sm text-gray-400">Geen openstaand huiswerk!</p></div>
+            <div className="text-center py-8"><CheckCircle2 size={32} className="mx-auto mb-2 text-green-400"/><p className="text-sm text-gray-400">{unfinished?.length ? 'Geen ander openstaand huiswerk.' : 'Geen openstaand huiswerk!'}</p></div>
           ) : (
             /* Grouped by when it is due, soonest first: a pupil (and the parent
                next to them) sees what is for this week without reading dates. */

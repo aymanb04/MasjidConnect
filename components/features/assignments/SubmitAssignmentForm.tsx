@@ -116,7 +116,7 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
       // than this page knows. Finished work must never go back to 'draft'.
       const paths = files.map(f => uploaded.current.get(f)!.path)
       const { data: now, error: nowErr } = await supabase.from('submissions')
-        .select('id, status, text_content, submission_files(file_url)')
+        .select('id, status, is_late, text_content, submission_files(file_url)')
         .eq('assignment_id', assignmentId).eq('student_id', userId).maybeSingle()
       if (nowErr) throw nowErr
       if (now && ['graded', 'returned'].includes(now.status)) {
@@ -127,9 +127,17 @@ export default function SubmitAssignmentForm({ assignmentId, assignment, existin
       const linked = new Set(((now?.submission_files ?? []) as { file_url: string }[]).map(f => f.file_url))
       const wasIn = isHandedIn(now)
       // Everything of this try is in already: only the last answer got lost.
-      const complete = wasIn && paths.length > 0 && paths.every(p => linked.has(p)) && (now?.text_content ?? '') === text
+      const complete = wasIn && paths.every(p => linked.has(p)) && (now?.text_content ?? '') === text
+
+      // In on time and the deadline has passed since: writing again would turn it late.
+      if (!complete && wasIn && !now?.is_late && assignment.due_date && new Date(assignment.due_date) < new Date()) {
+        setError('Je taak is al op tijd ingediend. Na de deadline kan je ze niet meer wijzigen.')
+        onSubmitted?.()
+        return
+      }
 
       if (!complete) {
+        unsure = !files.length   // text only: this one write is the whole hand-in
         const { data: submission, error: subErr } = await supabase
           .from('submissions')
           .upsert({
