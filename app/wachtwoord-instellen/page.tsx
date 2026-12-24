@@ -14,13 +14,13 @@
 // Tone: this is the second screen a child ever sees. Short sentences, say why,
 // and no jargon.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
 import { signOut } from '@/lib/sign-out'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { MeemMark } from '@/components/ui/MeemMark'
-import { policyProblem, signInProblem, clearMustChangePassword } from '@/lib/password'
+import { policyProblem, signInProblem, clearMustChangePassword, noAnswer } from '@/lib/password'
 import { KeyRound, Loader2, Eye, EyeOff } from 'lucide-react'
 
 export default function WachtwoordInstellenPage() {
@@ -33,6 +33,9 @@ export default function WachtwoordInstellenPage() {
   const [show, setShow]       = useState(false)
   const [saving, setSaving]   = useState(false)
   const [error, setError]     = useState('')
+  // The new password of a try that got no answer. Only then may "it is already this
+  // password" count as done: otherwise the one on paper could simply be kept.
+  const sent = useRef<string | null>(null)
 
   // In een effect, niet tijdens de render. router.replace() tijdens de render
   // draait ook bij het prerenderen van deze pagina, en daar bestaat `location`
@@ -73,7 +76,7 @@ export default function WachtwoordInstellenPage() {
       email: user?.email ?? '',
       password: current,
     })
-    if (checkErr?.code === 'invalid_credentials') {
+    if (checkErr?.code === 'invalid_credentials' && sent.current === next) {
       // Maybe the change went through a moment ago and only the answer got lost.
       const { error: newErr } = await supabase.auth.signInWithPassword({ email: user?.email ?? '', password: next })
       if (!newErr) {
@@ -91,6 +94,7 @@ export default function WachtwoordInstellenPage() {
     const { error: setErr } = await supabase.auth.updateUser({ password: next })
     if (setErr) {
       console.error('[wachtwoord-instellen]', setErr.message)
+      if (noAnswer(setErr)) sent.current = next
       setError('Het is niet gelukt. Probeer het opnieuw.')
       setSaving(false)
       return

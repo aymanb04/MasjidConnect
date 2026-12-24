@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { signOut } from '@/lib/sign-out'
+import { noAnswer } from '@/lib/password'
 import type { Profile } from '@/lib/types'
 import { PROFILE_COLUMNS } from '@/lib/profile-contacts'
 
@@ -56,13 +57,17 @@ export function useProfile() {
         let live = true
         const slow = setTimeout(() => { if (live) setOffline(true) }, 8000)
         async function init() {
-            const { data: { session } } = await supabase.auth.getSession()
-            if (!session?.user) { clearTimeout(slow); setLoading(false); return }
-            let { profile: loaded, fatal } = await loadProfile(session.user.id)
-            while (fatal === 'profiel-onbereikbaar') {
+            let loaded: Profile | null = null, fatal: string | null = null
+            for (;;) {
+                const { data: { session }, error } = await supabase.auth.getSession()
+                if (session?.user) ({ profile: loaded, fatal } = await loadProfile(session.user.id))
+                // No session, but because the expired token could not be renewed without
+                // a connection: still logged in, so wait instead of asking to log in.
+                else if (!error || !noAnswer(error)) { clearTimeout(slow); if (live) setLoading(false); return }
                 if (!live) return
+                if (session?.user && fatal !== 'profiel-onbereikbaar') break
                 await new Promise(r => setTimeout(r, 3000))
-                ;({ profile: loaded, fatal } = await loadProfile(session.user.id))
+                if (!live) return
             }
             clearTimeout(slow)
             if (!live) return

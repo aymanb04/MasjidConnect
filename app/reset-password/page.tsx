@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { MeemMark } from '@/components/ui/MeemMark'
 import { Loader2, Eye, EyeOff, CheckCircle2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { clearMustChangePassword, policyProblem } from '@/lib/password'
+import { clearMustChangePassword, policyProblem, noAnswer } from '@/lib/password'
 
 export default function ResetPasswordPage() {
     const [password, setPassword] = useState('')
@@ -70,6 +70,8 @@ export default function ResetPasswordPage() {
         }
     }, [])
 
+    const sent = useRef<string | null>(null)   // new password of a try that got no answer
+
     async function handleReset(e: React.FormEvent) {
         e.preventDefault()
         if (password !== confirm) { setError('Wachtwoorden komen niet overeen.'); return }
@@ -81,11 +83,15 @@ export default function ResetPasswordPage() {
 
         const { error } = await supabase.auth.updateUser({ password })
 
-        // 'same_password': it already is this password, for example because only the
-        // answer of the first try got lost. That is what was asked for.
-        if (error && error.code !== 'same_password') {
+        // 'same_password' is only fine when an earlier try got no answer: it did go
+        // through then. Otherwise somebody is choosing the password they already had,
+        // which can be the one the school gave on paper.
+        if (error && !(error.code === 'same_password' && sent.current === password)) {
             console.error('[reset-password]', error.message)
-            setError('Het is niet gelukt. Probeer het opnieuw, of vraag een nieuwe link aan.')
+            if (noAnswer(error)) sent.current = password
+            setError(error.code === 'same_password'
+                ? 'Dit is al je wachtwoord. Kies een ander.'
+                : 'Het is niet gelukt. Probeer het opnieuw, of vraag een nieuwe link aan.')
             setLoading(false)
             return
         }
