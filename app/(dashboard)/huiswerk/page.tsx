@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, EmptyState, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, getSubmissionStatusBadge, isHandedIn, isHandedInViaApp } from '@/lib/utils'
-import { FileText, Clock, CheckCircle2 } from 'lucide-react'
-import Link from 'next/link'
+import { FileText } from 'lucide-react'
+import { groupPupilHomework, loadPupilHomework } from '@/lib/pupil-homework'
+import { HomeworkRow, PupilHomeworkSections } from '@/components/features/assignments/PupilHomework'
 import CreateAssignmentButton from '@/components/features/assignments/CreateAssignmentButton'
 
 export default function HuiswerkPage() {
@@ -29,21 +29,10 @@ export default function HuiswerkPage() {
     let data: any[] = []
 
     if (profile!.role === 'student') {
-      const { data: enr, error: enrErr } = await supabase.from('class_students').select('class_id').eq('student_id', profile!.id)
-      if (enrErr) { console.error(enrErr); setLoadErr(enrErr); setLoading(false); return }
-      const ids = enr?.map((e: any) => e.class_id) ?? []
-      if (ids.length > 0) {
-        const { data: a, error: aErr } = await supabase.from('assignments').select('*, classes(name, color, groups(name), school_years(name))').in('class_id', ids).eq('is_published', true).order('due_date', { ascending: true })
-        if (aErr) { console.error(aErr); setLoadErr(aErr); setLoading(false); return }
-        data = a ?? []
-        if (data.length > 0) {
-          const { data: subs, error: subsErr } = await supabase.from('submissions').select('*, submission_files(id)').eq('student_id', profile!.id).in('assignment_id', data.map((a: any) => a.id))
-          if (subsErr) { console.error(subsErr); setLoadErr(subsErr); setLoading(false); return }
-          const map: Record<string, any> = {}
-          subs?.forEach((s: any) => { if (isHandedIn(s)) map[s.assignment_id] = s })
-          setMySubmissions(map)
-        }
-      }
+      const { data: hw, error: hwErr } = await loadPupilHomework(profile!.id)
+      if (hwErr) { console.error(hwErr); setLoadErr(hwErr); setLoading(false); return }
+      data = hw.assignments
+      setMySubmissions(hw.submissions)
     } else if (profile!.role === 'teacher') {
       const { data: t, error: tErr } = await supabase.from('class_teachers').select('class_id').eq('teacher_id', profile!.id)
       if (tErr) { console.error(tErr); setLoadErr(tErr); setLoading(false); return }
@@ -71,6 +60,22 @@ export default function HuiswerkPage() {
     </div>
   )
 
+  if (profile?.role === 'student') {
+    const homework = { assignments, submissions: mySubmissions }
+    const { todo, missed } = groupPupilHomework(homework)
+    return (
+      <div className="animate-slide-up">
+        <div className="page-header">
+          <h1 className="page-title">Huiswerk</h1>
+          <p className="page-subtitle">{todo.length + missed.length} openstaand</p>
+        </div>
+        {assignments.length === 0
+          ? <EmptyState icon={<FileText size={40}/>} title="Geen huiswerk gevonden"/>
+          : <div className="space-y-6"><PupilHomeworkSections homework={homework} /></div>}
+      </div>
+    )
+  }
+
   const isTeacher = ['teacher','admin','super_admin'].includes(profile?.role ?? '')
 
   const byClass: Record<string, { name: string; color: string; group: string | null; year: string | null; items: any[] }> = {}
@@ -90,7 +95,7 @@ export default function HuiswerkPage() {
       <div className="page-header flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-title">Huiswerk</h1>
-          <p className="page-subtitle">{isTeacher ? `${assignments.length} opdrachten` : `${assignments.filter(a => !mySubmissions[a.id]).length} openstaand`}</p>
+          <p className="page-subtitle">{assignments.length} opdrachten</p>
         </div>
         {isTeacher && <CreateAssignmentButton onCreated={loadData} />}
       </div>
@@ -114,29 +119,7 @@ export default function HuiswerkPage() {
                 <span className="text-xs text-gray-400 flex-shrink-0">{group.items.length} opdracht{group.items.length !== 1 ? 'en' : ''}</span>
               </div>
               <div className="divide-y divide-border">
-                {group.items.map((a: any) => {
-                  const sub = mySubmissions[a.id]
-                  const viaApp = isHandedInViaApp(a)
-                  const dl = getDeadlineLabel(a.due_date, { canBeLate: profile?.role === 'student' && viaApp && !sub })
-                  const sb = sub ? getSubmissionStatusBadge(sub.status) : null
-                  return (
-                    <Link key={a.id} href={`/huiswerk/${a.id}`} className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50/70 transition-colors group">
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${sub ? 'bg-green-100' : viaApp ? 'bg-amber-50' : 'bg-gray-100'}`}>
-                        {sub ? <CheckCircle2 size={16} className="text-green-500"/>
-                          : viaApp ? <Clock size={16} className="text-amber-500"/>
-                          : <FileText size={16} className="text-gray-400"/>}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm text-gray-800 group-hover:text-primary-700 transition-colors line-clamp-2 break-words">{a.title}</div>
-                        <span className={`text-xs ${dl.color}`}>{dl.label}</span>
-                        {/* Pupils never receive drafts (RLS); staff must see which ones they are. */}
-                        {!a.is_published && <span className="ml-2 text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-medium">Concept</span>}
-                      </div>
-                      {sub?.is_late && <span className="badge flex-shrink-0 bg-red-100 text-red-700">Te laat</span>}
-                      {sb && <span className={`badge flex-shrink-0 ${sb.color}`}>{sb.label}</span>}
-                    </Link>
-                  )
-                })}
+                {group.items.map((a: any) => <HomeworkRow key={a.id} a={a} />)}
               </div>
             </div>
           ))}

@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/singleton'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { PageLoader, LoadError } from '@/components/ui/PageShell'
-import { getDeadlineLabel, dueInfo, formatDate, type DueBucket, isHandedInViaApp } from '@/lib/utils'
+import { dueInfo, formatDate, type DueBucket, isHandedInViaApp } from '@/lib/utils'
 import { BookOpen, FileText, GraduationCap, Users, Clock, CheckCircle2, AlertCircle, MessageSquare } from 'lucide-react'
 import Link from 'next/link'
+import { groupPupilHomework, loadPupilHomework } from '@/lib/pupil-homework'
 import { AnnouncementsCard } from '@/components/features/announcements/AnnouncementsCard'
 import { AttendanceAlertsCard } from '@/components/features/attendance/AttendanceAlertsCard'
 import { MyLessonsCard } from '@/components/features/attendance/MyLessonsCard'
@@ -15,7 +16,6 @@ import { RecentNotesCard } from '@/components/features/notes/RecentNotesCard'
 import { WeekSummaryCard } from '@/components/features/weekly/WeekSummaryCard'
 
 const DUE_GROUPS: { bucket: DueBucket; title: string; head: string; dot: string; row: string; when: string }[] = [
-  { bucket: 'late',  title: 'Te laat',         head: 'text-red-600',   dot: 'bg-red-500',   row: 'border-red-200 bg-red-50/40', when: 'text-red-600' },
   { bucket: 'week',  title: 'Deze week',       head: 'text-amber-700', dot: 'bg-amber-500', row: 'border-border',               when: 'text-amber-700' },
   { bucket: 'later', title: 'Later',           head: 'text-gray-600',  dot: 'bg-gray-400',  row: 'border-border',               when: 'text-gray-600' },
   { bucket: 'none',  title: 'Zonder deadline', head: 'text-gray-500',  dot: 'bg-gray-300',  row: 'border-border',               when: 'text-gray-500' },
@@ -40,9 +40,14 @@ export default function DashboardPage() {
     const role = profile!.role
 
     setError(null)
-    // One round-trip instead of a query waterfall (migration 20).
-    const { data: d, error: rpcError } = await supabase.rpc('get_dashboard_data')
-    // Uploads that broke off. The counts above take them for handed in, so say it.
+    // One round-trip for the counts and lists (migration 20).
+    // A pupil's homework comes from the same loader as the Huiswerk page: the
+    // payload only holds the five OLDEST open tasks, so missed work hid this week's.
+    const [{ data: d, error: rpcError }, homework] = await Promise.all([
+      supabase.rpc('get_dashboard_data'),
+      role === 'student' ? loadPupilHomework(profile!.id) : null,
+    ])
+    // Uploads that broke off. The payload counts them as handed in, so say it.
     let unfinished: { id: string; title: string }[] = [], draftCount = 0
     if (role === 'student') {
       const { data: drafts, error: draftErr } = await supabase.from('submissions')
@@ -59,10 +64,14 @@ export default function DashboardPage() {
     }
 
     if (role === 'student') {
+      if (homework!.error) { console.error(homework!.error); setError(homework!.error); setLoading(false); return }
+      const { todo, missed } = groupPupilHomework(homework!.data)
       setData({
         enrollments: (d.classes ?? []).map((c: any) => ({ classes: c })),
-        assignments: (d.open_assignments ?? []).map((a: any) => ({ ...a, classes: { name: a.class_name } })),
-        openCount: (d.open_count ?? 0) + unfinished.length,
+        // A broken-off upload has its own notice above the card.
+        assignments: todo.filter(a => !unfinished.some(u => u.id === a.id)).slice(0, 5),
+        missedCount: missed.length,
+        openCount: todo.length + missed.length,
         submittedCount: Math.max(0, (d.submitted_count ?? 0) - draftCount),
         unfinished,
         // Leeg zolang migratie 40 niet gedraaid is -- de kaart toont dan niets
@@ -99,7 +108,7 @@ export default function DashboardPage() {
   const role = profile?.role
 
   if (role === 'student') {
-    const { enrollments, assignments, openCount, submittedCount, notes, unfinished } = data
+    const { enrollments, assignments, missedCount, openCount, submittedCount, notes, unfinished } = data
     return (
       <div className="animate-slide-up">
         <div className="page-header">
@@ -124,17 +133,18 @@ export default function DashboardPage() {
             <h2 className="font-semibold text-gray-900">Openstaand huiswerk</h2>
             <Link href="/huiswerk" className="text-sm text-primary-600 hover:text-primary-700 font-medium">Alles zien →</Link>
           </div>
-          {!assignments?.length ? (
-            <div className="text-center py-8"><CheckCircle2 size={32} className="mx-auto mb-2 text-green-400"/><p className="text-sm text-gray-400">{unfinished?.length ? 'Geen ander openstaand huiswerk.' : 'Geen openstaand huiswerk!'}</p></div>
+          {!assignments?.length ? (missedCount > 0 ? (
+            <p className="py-4 text-sm text-gray-500">Er staat geen nieuw huiswerk klaar.</p>
           ) : (
+            <div className="text-center py-8"><CheckCircle2 size={32} className="mx-auto mb-2 text-green-400"/><p className="text-sm text-gray-400">{unfinished?.length ? 'Geen ander openstaand huiswerk.' : 'Geen openstaand huiswerk!'}</p></div>
+          )) : (
             /* Grouped by when it is due, soonest first: a pupil (and the parent
                next to them) sees what is for this week without reading dates. */
             <div className="space-y-5">
               {DUE_GROUPS.map(g => {
                 const items = assignments
-                  .map((a: any) => ({ a, due: dueInfo(a.due_date, a.needs_upload === true) }))
+                  .map((a: any) => ({ a, due: dueInfo(a.due_date) }))
                   .filter((x: any) => x.due.bucket === g.bucket)
-                  .sort((x: any, y: any) => (x.a.due_date ?? '9').localeCompare(y.a.due_date ?? '9'))
                 if (!items.length) return null
                 return (
                   <section key={g.bucket}>
@@ -142,7 +152,7 @@ export default function DashboardPage() {
                       <span className={`h-2 w-2 rounded-full ${g.dot}`} aria-hidden /> {g.title}
                     </h3>
                     <div className="space-y-2">
-                      {items.map(({ a, due }: any) => { const dl = getDeadlineLabel(a.due_date, { canBeLate: a.needs_upload === true }); return (
+                      {items.map(({ a, due }: any) => (
                         <Link key={a.id} href={`/huiswerk/${a.id}`} className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border hover:border-primary-200 hover:bg-primary-50/30 transition-all group ${g.row}`}>
                           <div className="min-w-0">
                             <div className="font-medium text-gray-800 text-sm group-hover:text-primary-700">{a.title}</div>
@@ -153,14 +163,19 @@ export default function DashboardPage() {
                               <div className={`text-xs font-semibold ${g.when}`}>{due.text}</div>
                               <div className="text-[11px] text-gray-400">{formatDate(a.due_date)}</div>
                             </div>
-                          ) : <span className={`text-xs font-medium ${dl.color}`}>{dl.label}</span>}
+                          ) : <span className="text-xs font-medium text-gray-400">Geen deadline</span>}
                         </Link>
-                      )})}
+                      ))}
                     </div>
                   </section>
                 )
               })}
             </div>
+          )}
+          {missedCount > 0 && (
+            <Link href="/huiswerk#gemist" className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/40 p-3.5 text-sm font-medium text-red-600 hover:border-red-300">
+              Nog in te dienen ({missedCount}) <span aria-hidden>→</span>
+            </Link>
           )}
         </div>
         <div className="card p-6">

@@ -47,15 +47,15 @@ export function getDeadlineLabel(dueDate: string | null | undefined, { canBeLate
  * child reads at a glance ("nog 3 dagen"). Days are calendar days in the
  * pupil's own time zone, so a deadline tomorrow at 09:00 is "morgen", not "0 dagen".
  */
-export type DueBucket = 'late' | 'week' | 'later' | 'none'
-export function dueInfo(dueDate: string | null | undefined, canBeLate: boolean, now = new Date()): { bucket: DueBucket; text: string } {
+export type DueBucket = 'week' | 'later' | 'none'
+export function dueInfo(dueDate: string | null | undefined, now = new Date()): { bucket: DueBucket; text: string } {
   if (!dueDate) return { bucket: 'none', text: '' }
   const d = new Date(dueDate)
   const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())
   const days = Math.round((day(d) - day(now)) / 86_400_000)
   if (d.getTime() < now.getTime()) {
     const ago = -days
-    return { bucket: canBeLate ? 'late' : 'week', text: ago <= 0 ? 'vandaag verlopen' : ago === 1 ? 'gisteren verlopen' : `${ago} dagen geleden` }
+    return { bucket: 'week', text: ago <= 0 ? 'vandaag verlopen' : ago === 1 ? 'gisteren verlopen' : `${ago} dagen geleden` }
   }
   const text = days <= 0 ? 'vandaag' : days === 1 ? 'morgen' : `nog ${days} dagen`
   return { bucket: days <= 7 ? 'week' : 'later', text }
@@ -91,6 +91,27 @@ export function handedInSomething(sub: any): boolean {
 /** False for a hand-in that broke off halfway: 'draft' = its files are not linked yet. */
 export function isHandedIn(sub: any): boolean {
   return !!sub && sub.status !== 'draft' && (sub.status !== 'submitted' || handedInSomething(sub))
+}
+
+/**
+ * Where homework goes on a pupil's own list. Missed work stays 'missed' for as
+ * long as it can still be handed in; paper homework cannot be handed in, so it
+ * is over once its deadline has passed. Paper homework without a deadline counts
+ * as open for a week, the same rule as the dashboard (migration 41).
+ */
+export type HomeworkSection = 'todo' | 'missed' | 'past'
+export function homeworkSection(
+  a: { due_date?: string | null; created_at: string; allow_text_submission?: boolean | null; allow_file_submission?: boolean | null },
+  handedIn: boolean,
+  now = new Date(),
+): HomeworkSection {
+  if (handedIn) return 'past'
+  const viaApp = isHandedInViaApp(a)
+  if (a.due_date) {
+    if (new Date(a.due_date).getTime() >= now.getTime()) return 'todo'
+    return viaApp ? 'missed' : 'past'
+  }
+  return viaApp || now.getTime() - new Date(a.created_at).getTime() < 7 * 86_400_000 ? 'todo' : 'past'
 }
 
 export function getSubmissionStatusBadge(status: string): { label: string; color: string } {
