@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase/singleton'
 import { Eye, EyeOff, Loader2, ArrowBigUpDash } from 'lucide-react'
 import { MeemMark } from '@/components/ui/MeemMark'
 import { cn } from '@/lib/utils'
+import { signInProblem } from '@/lib/password'
 import { nextAfterLogin } from '@/lib/login-next'
 import Link from "next/link";
 
@@ -28,6 +29,13 @@ export default function LoginPage() {
   useEffect(() => {
     if (emailRef.current?.value)    setEmail(emailRef.current.value)
     if (passwordRef.current?.value) setPassword(passwordRef.current.value)
+    // Sent here by useProfile: say why.
+    const why: Record<string, string> = {
+      'gearchiveerd': 'Met dit account kan je niet meer inloggen. Vraag het aan het bestuur van de school.',
+      'geen-profiel': 'Dit account is niet volledig ingesteld. Vraag het aan het bestuur van de school.',
+    }
+    const reason = why[new URLSearchParams(window.location.search).get('reden') ?? '']
+    if (reason) setError(reason)
   }, [])
 
   // Already-authenticated visitors (e.g. bounced here while their token was
@@ -35,7 +43,8 @@ export default function LoginPage() {
   // their password.
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) window.location.href = nextAfterLogin(window.location.search, window.location.origin)
+      // Just sent here because of this session: staying ends the back and forth.
+      if (session && !new URLSearchParams(window.location.search).has('reden')) window.location.href = nextAfterLogin(window.location.search, window.location.origin)
     })
   }, [])
 
@@ -47,7 +56,7 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
 
     if (error) {
-      setError('Ongeldig e-mailadres of wachtwoord. Probeer opnieuw.')
+      setError(signInProblem(error, 'Ongeldig e-mailadres of wachtwoord. Probeer opnieuw.'))
       setShake(true)
       setLoading(false)
       return
@@ -135,7 +144,7 @@ export default function LoginPage() {
                   <p className="text-red-600 text-sm">{error}</p>
                   {/* Pupils log in with an address the school made for them, which
                       often has no mailbox: "Reset via e-mail" never reaches them. */}
-                  <p className="text-red-500/90 text-xs mt-1">Leerling? Vraag het bestuur van je school om een nieuw wachtwoord.</p>
+                  {error.startsWith('Ongeldig') && <p className="text-red-500/90 text-xs mt-1">Leerling? Vraag het bestuur van je school om een nieuw wachtwoord.</p>}
                 </div>
               </div>
             )}

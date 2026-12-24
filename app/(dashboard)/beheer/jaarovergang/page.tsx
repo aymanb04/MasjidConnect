@@ -1,5 +1,6 @@
 'use client'
 
+import { useUnsaved } from '@/lib/hooks/useUnsaved'
 import { toast } from '@/lib/toast'
 import { ask } from '@/lib/ask'
 import { useEffect, useState } from 'react'
@@ -70,6 +71,7 @@ export default function JaarovergangPage() {
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set())
   const [rollingOver, setRollingOver] = useState(false)
   const [rolloverDone, setRolloverDone] = useState(false)
+  useUnsaved(rollingOver, 'De jaarovergang is nog bezig. Als je nu weggaat, is ze maar half gebeurd. Toch weggaan?')
   const [activating, setActivating] = useState<string | null>(null)
 
   // ── Load school years ──────────────────────────────────────────────────────
@@ -124,6 +126,7 @@ export default function JaarovergangPage() {
   // ── Activate a school year ────────────────────────────────────────────────
 
   async function activateYear(year: SchoolYear) {
+    if (!await ask(`${year.name} actief maken?\n\nDe hele school werkt dan meteen in dat schooljaar.`)) return
     setActivating(year.id)
     try {
       // Activate the target year FIRST.
@@ -150,8 +153,19 @@ export default function JaarovergangPage() {
 
   // ── Start rollover: load active year's classes ─────────────────────────────
 
+  /** Classes can go to a later year once. Twice, or back into a past year, would mix two years up. */
+  async function rolloverProblem(target: SchoolYear): Promise<string | null> {
+    if (!activeYear || target.start_date <= activeYear.start_date) return 'Klassen overzetten kan alleen naar een later schooljaar.'
+    const { count, error } = await supabase.from('classes').select('id', { count: 'exact', head: true })
+      .eq('school_year_id', target.id).eq('is_archived', false)
+    if (error) { console.error(error); return 'Het nieuwe schooljaar kon niet nagekeken worden. Probeer het opnieuw.' }
+    return count ? `In ${target.name} ${count === 1 ? 'staat al 1 klas' : `staan al ${count} klassen`}. Opnieuw overzetten zou ze dubbel maken. Was de vorige keer niet volledig, archiveer die klassen dan eerst.` : null
+  }
+
   async function startRollover(targetYear: SchoolYear) {
     if (!activeYear) return
+    const problem = await rolloverProblem(targetYear)
+    if (problem) { toast(problem); return }
     setRolloverTarget(targetYear)
     setRolloverDone(false)
     setLoadingClasses(true)
@@ -293,6 +307,9 @@ export default function JaarovergangPage() {
       `Klassen en geselecteerde leerlingen worden gekopieerd naar het nieuwe schooljaar.`
     )
     if (!confirmed) return
+    // Again: another admin can have done it while this list was open.
+    const problem = await rolloverProblem(rolloverTarget)
+    if (problem) { toast(problem); return }
 
     setRollingOver(true)
 
@@ -494,7 +511,7 @@ export default function JaarovergangPage() {
                         Activeren
                       </button>
                     )}
-                    {!year.is_active && activeYear && (
+                    {!year.is_active && activeYear && year.start_date > activeYear.start_date && (
                       <button
                         onClick={() => startRollover(year)}
                         disabled={loadingClasses}
@@ -537,6 +554,9 @@ export default function JaarovergangPage() {
               <p className="font-semibold text-gray-900 text-lg">Klassen overgezet!</p>
               <p className="text-sm text-gray-500">
                 Alle klassen zijn aangemaakt in <strong>{rolloverTarget.name}</strong> met de geselecteerde leerlingen.
+              </p>
+              <p className="text-sm text-gray-500">
+                De lesuren en de puntenverdeling gaan niet mee. Vul die per klas opnieuw in.
               </p>
               {!rolloverTarget.is_active && (
                 <div className="mt-2 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800 max-w-sm">

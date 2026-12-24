@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/singleton'
 import { X, Loader2, CheckCircle2, GraduationCap } from 'lucide-react'
+import { ask } from '@/lib/ask'
 import { useScrollLock } from '@/lib/hooks/useScrollLock'
 
 // Editing an existing user was missing entirely: a typo in a name could not be
@@ -40,6 +41,8 @@ const ROLE_LABELS: Record<Role, string> = {
 interface Props {
   user: { id: string; first_name: string; last_name: string; email?: string; phone?: string; role: string }
   tenantId: string
+  /** An admin who changes their own role loses Beheer, and nobody at the school may be left to undo it. */
+  isSelf?: boolean
   onClose: () => void
   onSaved: () => void
 }
@@ -49,7 +52,7 @@ interface Props {
 // browser check caught immediately and the type checker never would.
 interface ClassOption { id: string; name: string; group_name?: string; school_year_name?: string }
 
-export function EditUserModal({ user, tenantId, onClose, onSaved }: Props) {
+export function EditUserModal({ user, tenantId, isSelf, onClose, onSaved }: Props) {
   useScrollLock()
 
   const [firstName, setFirstName] = useState(user.first_name ?? '')
@@ -113,6 +116,12 @@ export function EditUserModal({ user, tenantId, onClose, onSaved }: Props) {
       setError('Voornaam en achternaam zijn verplicht.')
       setSaving(false)
       return
+    }
+
+    if (role !== user.role) {
+      const links = role !== 'teacher' && initialAssigned.size
+        ? `\nDe koppeling met ${initialAssigned.size} ${initialAssigned.size === 1 ? 'klas' : 'klassen'} valt dan weg.` : ''
+      if (!await ask(`${firstName.trim()} ${lastName.trim()} wordt ${ROLE_LABELS[role]} in plaats van ${ROLE_LABELS[user.role as Role] ?? user.role}. Klopt dat?${links}`)) { setSaving(false); return }
     }
 
     const { error: profErr } = await supabase.from('profiles').update({
@@ -220,12 +229,13 @@ export function EditUserModal({ user, tenantId, onClose, onSaved }: Props) {
               </div>
               <div>
                 <label htmlFor="eu-role" className="label">Rol</label>
-                <select id="eu-role" className="input" value={role}
+                <select id="eu-role" className="input disabled:bg-gray-50 disabled:text-gray-500" value={role} disabled={isSelf}
                         onChange={e => setRole(e.target.value as Role)}>
                   {(Object.keys(ROLE_LABELS) as Role[]).map(r => (
                     <option key={r} value={r}>{ROLE_LABELS[r]}</option>
                   ))}
                 </select>
+                {isSelf && <p className="mt-1 text-xs text-gray-500">Je eigen rol kan je niet wijzigen. Vraag het aan een andere beheerder.</p>}
               </div>
             </div>
 

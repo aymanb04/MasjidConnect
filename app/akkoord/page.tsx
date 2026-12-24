@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { MeemMark } from '@/components/ui/MeemMark'
+import { signOut } from '@/lib/sign-out'
 import { supabase } from '@/lib/supabase/singleton'
 import { needsTermsAcceptance, isAcknowledgementOnly } from '@/lib/terms'
 import { PrivacyContent } from '@/components/legal/PrivacyContent'
@@ -57,7 +58,7 @@ export default function AkkoordPage() {
     }
 
     async function logout() {
-        await supabase.auth.signOut()
+        await signOut()
         router.replace('/login')
     }
 

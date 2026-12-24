@@ -159,23 +159,22 @@ export default function DossierDetailPage() {
   async function saveDetails() {
     setSaving(true)
     setError('')
-    const { error: err } = await supabase.from('student_details').upsert({
+    // Only what was changed here: writing every field put back what a colleague had
+    // changed since this page was opened (an e-mail address became empty again).
+    const changed = (Object.keys(form) as (keyof DetailsForm)[]).filter(k => form[k] !== savedForm[k])
+    if (!changed.length) { setEditing(false); setSaving(false); return }
+    const { data: row, error: err } = await supabase.from('student_details').upsert({
       student_id: studentId,
       tenant_id: student.tenant_id,
-      date_of_birth: form.date_of_birth || null,
-      gender: form.gender || null,
-      parent_email: form.parent_email.trim() || null,
-      parent_phone: form.parent_phone.trim() || null,
-      emergency_contact_name: form.emergency_contact_name.trim() || null,
-      emergency_contact_phone: form.emergency_contact_phone.trim() || null,
-      family_id: form.family_id || null,
-    })
-    if (err) {
+      ...Object.fromEntries(changed.map(k => [k, form[k].trim() || null])),
+    }).select('*').maybeSingle()
+    if (err || !row) {
       console.error(err)
       setError('Opslaan mislukt.')
     } else {
       // Only now do the edits become the stored truth Annuleren falls back to.
-      setSavedForm(form)
+      const now = Object.fromEntries((Object.keys(form) as (keyof DetailsForm)[]).map(k => [k, row[k] ?? ''])) as unknown as DetailsForm
+      setForm(now); setSavedForm(now)
       setEditing(false)
     }
     setSaving(false)
@@ -192,7 +191,7 @@ export default function DossierDetailPage() {
       setFamilies(prev => [...prev, data].sort((a, b) => a.label.localeCompare(b.label)))
       setForm(p => ({ ...p, family_id: data.id }))
       setNewFamily('')
-    }
+    } else { console.error(err); setError('Gezin aanmaken mislukt. Probeer het opnieuw.') }
   }
 
   async function addNote() {
@@ -218,7 +217,7 @@ export default function DossierDetailPage() {
           ? `${profile!.first_name} ${profile!.last_name}`
           : (notes.find(x => x.author_id === n.author_id)?.author_name ?? '—'),
       })))
-    }
+    } else { console.error(err); setError('Nota toevoegen mislukt. Je tekst staat er nog; probeer het opnieuw.') }
     setAddingNote(false)
   }
 

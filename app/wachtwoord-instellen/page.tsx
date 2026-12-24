@@ -14,12 +14,13 @@
 // Tone: this is the second screen a child ever sees. Short sentences, say why,
 // and no jargon.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/singleton'
+import { signOut } from '@/lib/sign-out'
 import { useProfile } from '@/lib/hooks/useProfile'
 import { MeemMark } from '@/components/ui/MeemMark'
-import { policyProblem, clearMustChangePassword } from '@/lib/password'
+import { policyProblem, signInProblem, clearMustChangePassword, noAnswer } from '@/lib/password'
 import { KeyRound, Loader2, Eye, EyeOff } from 'lucide-react'
 
 export default function WachtwoordInstellenPage() {
@@ -32,6 +33,9 @@ export default function WachtwoordInstellenPage() {
   const [show, setShow]       = useState(false)
   const [saving, setSaving]   = useState(false)
   const [error, setError]     = useState('')
+  // The new password of a try that got no answer. Only then may "it is already this
+  // password" count as done: otherwise the one on paper could simply be kept.
+  const sent = useRef<string | null>(null)
 
   // In een effect, niet tijdens de render. router.replace() tijdens de render
   // draait ook bij het prerenderen van deze pagina, en daar bestaat `location`
@@ -60,7 +64,7 @@ export default function WachtwoordInstellenPage() {
     if (next !== repeat) { setError('De twee nieuwe wachtwoorden zijn niet gelijk.'); return }
     const problem = policyProblem(next)
     if (problem) { setError(problem); return }
-    if (next === current) { setError('Kies een ander wachtwoord dan het wachtwoord dat je kreeg.'); return }
+    if (next === current) { setError('Kies een ander wachtwoord dan het wachtwoord waarmee je net inlogde.'); return }
 
     setSaving(true)
 
@@ -72,8 +76,17 @@ export default function WachtwoordInstellenPage() {
       email: user?.email ?? '',
       password: current,
     })
+    if (checkErr?.code === 'invalid_credentials' && sent.current === next) {
+      // Maybe the change went through a moment ago and only the answer got lost.
+      const { error: newErr } = await supabase.auth.signInWithPassword({ email: user?.email ?? '', password: next })
+      if (!newErr) {
+        await clearMustChangePassword(supabase)
+        window.location.assign('/dashboard')
+        return
+      }
+    }
     if (checkErr) {
-      setError('Het wachtwoord dat je kreeg klopt niet. Kijk het blad van je leerkracht nog eens na.')
+      setError(signInProblem(checkErr, 'Je huidige wachtwoord klopt niet. Dat is het wachtwoord waarmee je net inlogde.'))
       setSaving(false)
       return
     }
@@ -81,6 +94,7 @@ export default function WachtwoordInstellenPage() {
     const { error: setErr } = await supabase.auth.updateUser({ password: next })
     if (setErr) {
       console.error('[wachtwoord-instellen]', setErr.message)
+      if (noAnswer(setErr)) sent.current = next
       setError('Het is niet gelukt. Probeer het opnieuw.')
       setSaving(false)
       return
@@ -106,7 +120,7 @@ export default function WachtwoordInstellenPage() {
 
         <form onSubmit={submit} className="card space-y-4 p-6">
           <div>
-            <label className="label" htmlFor="huidig">Het wachtwoord dat je kreeg</label>
+            <label className="label" htmlFor="huidig">Het wachtwoord waarmee je net inlogde</label>
             <input id="huidig" type={show ? 'text' : 'password'} className="input"
               value={current} onChange={e => setCurrent(e.target.value)}
               autoComplete="current-password" required />
@@ -146,6 +160,11 @@ export default function WachtwoordInstellenPage() {
             {saving
               ? <><Loader2 size={15} className="animate-spin" /> Bezig…</>
               : <><KeyRound size={15} /> Wachtwoord opslaan</>}
+          </button>
+
+          <button type="button" onClick={async () => { await signOut(); window.location.href = '/login' }}
+            className="w-full text-center text-sm text-gray-500 underline hover:text-gray-700">
+            Uitloggen
           </button>
 
           <p className="text-center text-xs text-gray-500">
