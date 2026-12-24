@@ -71,7 +71,7 @@ export default function JaarovergangPage() {
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set())
   const [rollingOver, setRollingOver] = useState(false)
   const [rolloverDone, setRolloverDone] = useState(false)
-  useUnsaved(rollingOver, 'De jaarovergang is nog bezig. Als je nu weggaat, is ze maar half gebeurd. Toch weggaan?')
+  useUnsaved(rollingOver, 'De jaarovergang is nog bezig. Als je nu weggaat, zie je niet of ze gelukt is. Toch weggaan?')
   const [activating, setActivating] = useState<string | null>(null)
 
   // ── Load school years ──────────────────────────────────────────────────────
@@ -313,115 +313,17 @@ export default function JaarovergangPage() {
 
     setRollingOver(true)
 
-    // Track every entity we create so we can roll back on partial failure.
-    const createdGroupIds: string[] = []
-    const createdClassIds: string[] = []
-
-    try {
-      for (const cls of currentClasses) {
-        // a. Find or create group in target year
-        let newGroupId: string | null = null
-        if (cls.groupName) {
-          // Try to find existing group with same name in target year
-          const { data: existingGroup, error: existingErr } = await supabase
-            .from('groups')
-            .select('id')
-            .eq('tenant_id', profile!.tenant_id)
-            .eq('school_year_id', rolloverTarget.id)
-            .eq('name', cls.groupName)
-            .maybeSingle()
-          // A failed lookup is not "no such group": it would create a duplicate.
-          if (existingErr) throw existingErr
-
-          if (existingGroup) {
-            newGroupId = existingGroup.id
-          } else {
-            // Create new group
-            const { data: newGroup, error: groupError } = await supabase
-              .from('groups')
-              .insert({
-                tenant_id: profile!.tenant_id,
-                school_year_id: rolloverTarget.id,
-                name: cls.groupName,
-              })
-              .select('id')
-              .single()
-            if (groupError) throw new Error(`Groep aanmaken mislukt: ${groupError.message}`)
-            newGroupId = newGroup.id
-            createdGroupIds.push(newGroupId)
-          }
-        }
-
-        // b. Create new class in target year
-        const { data: newClass, error: classError } = await supabase
-          .from('classes')
-          .insert({
-            tenant_id: profile!.tenant_id,
-            school_year_id: rolloverTarget.id,
-            group_id: newGroupId,
-            name: cls.name,
-            description: cls.description,
-            color: cls.color,
-            is_archived: false,
-          })
-          .select('id')
-          .single()
-        if (classError) throw new Error(`Klas aanmaken mislukt: ${classError.message}`)
-
-        const newClassId = newClass.id
-        createdClassIds.push(newClassId)
-
-        // c. Copy teachers
-        if (cls.teachers.length > 0) {
-          const { error: teacherError } = await supabase
-            .from('class_teachers')
-            .insert(cls.teachers.map(t => ({ class_id: newClassId, teacher_id: t.id })))
-          if (teacherError) throw new Error(`Leerkrachten kopiëren mislukt: ${teacherError.message}`)
-        }
-
-        // d. Insert selected students
-        const selectedStudentIds = Array.from(studentSelections[cls.id] ?? [])
-        if (selectedStudentIds.length > 0) {
-          const { error: studentError } = await supabase
-            .from('class_students')
-            .insert(selectedStudentIds.map(sid => ({ class_id: newClassId, student_id: sid })))
-          if (studentError) throw new Error(`Leerlingen kopiëren mislukt: ${studentError.message}`)
-        }
-      }
-
-      setRolloverDone(true)
-    } catch (err: any) {
-      // Attempt to clean up all entities we created before the failure so the
-      // DB is not left in a half-migrated state. FK order: junction tables
-      // (class_students, class_teachers) must be deleted before their parent
-      // classes, and classes before their parent groups.
-      // supabase-js does not throw on a failed delete, so each one is checked:
-      // without that the admin was told "ongedaan gemaakt" even when it wasn't.
-      const undo = async (q: PromiseLike<{ error: { message: string } | null }>) => {
-        const { error } = await q
-        if (error) throw error
-      }
-      try {
-        if (createdClassIds.length) {
-          await undo(supabase.from('class_students').delete().in('class_id', createdClassIds))
-          await undo(supabase.from('class_teachers').delete().in('class_id', createdClassIds))
-          await undo(supabase.from('classes').delete().in('id', createdClassIds))
-        }
-        if (createdGroupIds.length) {
-          await undo(supabase.from('groups').delete().in('id', createdGroupIds))
-        }
-        toast('Fout bij jaarovergang — aanmaak ongedaan gemaakt: ' + err.message)
-      } catch (cleanupErr: any) {
-        // Cleanup itself failed — warn the admin that manual cleanup may be needed.
-        toast(
-          'Fout bij jaarovergang én bij het ongedaan maken:\n\n' +
-          err.message + '\n\n' +
-          'Controleer de klassen in het doeljaar en verwijder eventuele deels aangemaakte klassen handmatig.'
-        )
-      }
-    } finally {
-      setRollingOver(false)
-    }
+    // One step in the database (migration 68): everything or nothing.
+    const { error } = await supabase.rpc('start_school_year', {
+      p_target: rolloverTarget.id,
+      p_pupils: Object.fromEntries(currentClasses.map(c => [c.id, Array.from(studentSelections[c.id] ?? [])])),
+    })
+    setRollingOver(false)
+    if (!error) { setRolloverDone(true); return }
+    console.error(error)
+    if (error.message?.startsWith('jaarovergang: ')) toast(`De jaarovergang is niet uitgevoerd: ${error.message.slice(14)}.`)
+    else if (error.code) toast('De jaarovergang is niet uitgevoerd. Er is niets gewijzigd. Probeer het opnieuw.')
+    else toast('Geen antwoord gekregen. Herlaad de pagina en kijk bij Klassen of het nieuwe schooljaar al klassen heeft; is dat zo, dan is het gelukt.')
   }
 
   // ── Guards ─────────────────────────────────────────────────────────────────
@@ -556,7 +458,7 @@ export default function JaarovergangPage() {
                 Alle klassen zijn aangemaakt in <strong>{rolloverTarget.name}</strong> met de geselecteerde leerlingen.
               </p>
               <p className="text-sm text-gray-500">
-                De lesuren en de puntenverdeling gaan niet mee. Vul die per klas opnieuw in.
+                De leerkrachten, lesuren en puntenverdeling zijn meegegaan. Kijk ze na, zeker als een vak op een ander uur komt.
               </p>
               {!rolloverTarget.is_active && (
                 <div className="mt-2 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800 max-w-sm">

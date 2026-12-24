@@ -93,6 +93,15 @@ export function isHandedIn(sub: any): boolean {
   return !!sub && sub.status !== 'draft' && (sub.status !== 'submitted' || handedInSomething(sub))
 }
 
+/**
+ * For lists of classes to work in NOW. After a jaarovergang the classes of last
+ * year stay (rapporten need them) with the same names, pupils and teachers.
+ * Load the class with `school_years(is_active)`; unknown counts as active.
+ */
+export function inActiveYear(c: any): boolean {
+  return c?.school_years?.is_active !== false
+}
+
 export function getSubmissionStatusBadge(status: string): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
     draft:     { label: 'Concept',    color: 'bg-gray-100 text-gray-600' },

@@ -224,6 +224,13 @@ q < supabase/65_rollback.sql >/dev/null || { echo "FAIL  65_rollback.sql"; exit 
 after65=$(echo "SELECT count(*) FROM category_scores" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/65_scores_per_semester.sql ) | q >/dev/null || { echo "FAIL  re-applying 65"; exit 1; }
 [ "$before65" = "$after65" ] && echo "PASS  65_rollback keeps the $after65 scores of semester 1" || echo "FAIL  65_rollback: $before65 -> $after65 scores"
+echo "── jaarovergang in one step (68)"
+year68=$(q < scripts/rls-bench/61_start_school_year.sql) || { echo "FAIL  61_start_school_year.sql"; exit 1; }
+echo "$year68"
+q < supabase/68_rollback.sql >/dev/null || { echo "FAIL  68_rollback.sql"; exit 1; }
+gone68=$(echo "SELECT to_regprocedure('public.start_school_year(uuid,jsonb)') IS NULL" | q)
+( echo "SET check_function_bodies = off;"; cat supabase/68_start_school_year.sql ) | q >/dev/null || { echo "FAIL  re-applying 68"; exit 1; }
+[ "$gone68" = "t" ] && echo "PASS  68_rollback removes the function" || echo "FAIL  68_rollback leaves the function"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -295,6 +302,9 @@ echo "$sem65" | grep -q "^PASS" || { echo "FAIL  beoordelingen per semester chec
 echo "$eind" | grep -q "^FAIL" && { echo "FAIL  eindrapport checks (above)"; fail=1; }
 echo "$eind" | grep -q "^PASS" || { echo "FAIL  eindrapport checks printed nothing"; fail=1; }
 [ "$ok63" = "1" ]          || { echo "FAIL  63_rollback (above)"; fail=1; }
+echo "$year68" | grep -q "^FAIL" && { echo "FAIL  jaarovergang checks (above)"; fail=1; }
+echo "$year68" | grep -q "^PASS" || { echo "FAIL  jaarovergang checks printed nothing"; fail=1; }
+[ "$gone68" = "t" ]        || { echo "FAIL  68_rollback (above)"; fail=1; }
 echo "$sem62" | grep -q "^FAIL" && { echo "FAIL  semester 2 checks (above)"; fail=1; }
 echo "$sem62" | grep -q "^PASS" || { echo "FAIL  semester 2 checks printed nothing"; fail=1; }
 [ "$gone62" = "t" ]        || { echo "FAIL  62_rollback (above)"; fail=1; }

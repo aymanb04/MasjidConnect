@@ -6,6 +6,7 @@ import { format, parseISO } from 'date-fns'
 import { nl } from 'date-fns/locale'
 import { CheckCircle2, ClipboardCheck, Clock, Loader2, MapPin } from 'lucide-react'
 import { supabase } from '@/lib/supabase/singleton'
+import { inActiveYear } from '@/lib/utils'
 import { groupClasses, sortClasses, withoutGroup } from '@/lib/class-order'
 import { computeMyLessons, type Closure, type Lesson, type LessonTime } from '@/lib/my-lessons'
 
@@ -173,10 +174,10 @@ function ClassList({ classes, done, taken, today }: { classes: ClassRow[]; done:
 
 async function load(teacherId: string, today: string): Promise<Loaded> {
   const { data: links, error } = await supabase.from('class_teachers')
-    .select('classes(id, name, color, created_at, group_id, is_archived, groups(name, created_at))')
+    .select('classes(id, name, color, created_at, group_id, is_archived, groups(name, created_at), school_years(is_active))')
     .eq('teacher_id', teacherId)
   if (error) throw error
-  const classes = sortClasses((links ?? []).map((r: any) => r.classes).filter((c: any) => c && !c.is_archived)
+  const classes = sortClasses((links ?? []).map((r: any) => r.classes).filter((c: any) => c && !c.is_archived && inActiveYear(c))
     .map((c: any): ClassRow => ({ ...c, group_name: c.groups?.name, group_created_at: c.groups?.created_at })))
   const ids = classes.map(c => c.id)
   if (!ids.length) return { classes, times: [], closures: [], done: new Set(), taken: new Set() }
