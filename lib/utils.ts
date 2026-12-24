@@ -93,6 +93,27 @@ export function isHandedIn(sub: any): boolean {
   return !!sub && sub.status !== 'draft' && (sub.status !== 'submitted' || handedInSomething(sub))
 }
 
+/**
+ * Where homework goes on a pupil's own list. Missed work stays 'missed' for as
+ * long as it can still be handed in; paper homework cannot be handed in, so it
+ * is over once its deadline has passed. Paper homework without a deadline counts
+ * as open for a week, the same rule as the dashboard (migration 41).
+ */
+export type HomeworkSection = 'todo' | 'missed' | 'past'
+export function homeworkSection(
+  a: { due_date?: string | null; created_at: string; allow_text_submission?: boolean | null; allow_file_submission?: boolean | null },
+  handedIn: boolean,
+  now = new Date(),
+): HomeworkSection {
+  if (handedIn) return 'past'
+  const viaApp = isHandedInViaApp(a)
+  if (a.due_date) {
+    if (new Date(a.due_date).getTime() >= now.getTime()) return 'todo'
+    return viaApp ? 'missed' : 'past'
+  }
+  return viaApp || now.getTime() - new Date(a.created_at).getTime() < 7 * 86_400_000 ? 'todo' : 'past'
+}
+
 export function getSubmissionStatusBadge(status: string): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
     draft:     { label: 'Concept',    color: 'bg-gray-100 text-gray-600' },

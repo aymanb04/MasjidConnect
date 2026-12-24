@@ -817,6 +817,8 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Klik op Taak indienen.',
     ],
     letOp: [
+      'Bovenaan bij Te doen staat wat eerst af moet. Gemist huiswerk dat je nog kan indienen, vind je onder "Nog in te dienen". Tik erop om het te openen.',
+      'Onder "Afgelopen" staat wat al ingediend of beoordeeld is, en huiswerk op papier waarvan de deadline voorbij is.',
       'Staat er "Op papier of mondeling", dan geef je het in de klas af. In de app moet je niets doen.',
       'Je kan opnieuw indienen tot de leerkracht een score geeft.',
       'Te laat? Je kan nog indienen, maar er staat dan "Te laat ingediend" bij.',
