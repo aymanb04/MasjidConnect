@@ -21,8 +21,8 @@ export interface ClassToCheck {
   id: string; name: string; group: string; teachers: string[]
   /** Exam scores that would be left out of the rapport. */
   ignoredExams: number
-  /** Parts without a score, with the number of pupils. all = nobody has one. */
-  missing: { part: string; pupils: number; all: boolean }[]
+  /** Parts without a score, with the number of pupils. all = nobody has one. where = its block on the Puntenlijst. */
+  missing: { part: string; pupils: number; all: boolean; where: string }[]
   /** Names: they left the class, so these scores are not on their rapport. */
   left: string[]
 }
@@ -40,7 +40,7 @@ export function classesToCheck(d: ReadyInput): ClassToCheck[] {
     const missing = cats.flatMap(k => {
       if (k.source !== 'examen' && k.source !== 'handmatig') return []
       const without = pupils.filter(p => !(k.source === 'examen' ? exam.has(key(c.id, p)) : manual.has(key(k.id, p)))).length
-      return without ? [{ part: k.name, pupils: without, all: without === pupils.length }] : []
+      return without ? [{ part: k.name, pupils: without, all: without === pupils.length, where: k.source === 'examen' ? 'Examenresultaten' : 'Beoordelingen' }] : []
     })
     const left = Array.from(new Set((d.left ?? []).filter(l => l.class_id === c.id).map(l => l.name))).sort()
     return { ...c, missing, left, ignoredExams: hasExam ? 0 : pupils.filter(p => exam.has(key(c.id, p))).length }
