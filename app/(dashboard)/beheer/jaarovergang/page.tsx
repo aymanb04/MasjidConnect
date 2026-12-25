@@ -32,6 +32,7 @@ interface ClassWithMembers {
   name: string
   description: string | null
   color: string | null
+  koran_turns: boolean
   group_id: string | null
   school_year_id: string
   teachers: { id: string; first_name: string; last_name: string }[]
@@ -248,6 +249,7 @@ export default function JaarovergangPage() {
       name: c.name,
       description: c.description ?? null,
       color: c.color ?? null,
+      koran_turns: !!c.koran_turns,
       group_id: c.group_id ?? null,
       school_year_id: c.school_year_id,
       teachers: teacherMap[c.id] ?? [],
@@ -362,6 +364,7 @@ export default function JaarovergangPage() {
             name: cls.name,
             description: cls.description,
             color: cls.color,
+            koran_turns: cls.koran_turns,
             is_archived: false,
           })
           .select('id')

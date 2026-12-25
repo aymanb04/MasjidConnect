@@ -136,7 +136,7 @@ const TENANT_TABLES: { table: string; orderBy?: string; select?: string }[] = [
     { table: 'student_documents' },
     { table: 'tenant_documents' }, { table: 'tenant_document_acks' },
     { table: 'fee_config' }, { table: 'fee_payments' }, { table: 'payments' },
-    { table: 'grade_categories' }, { table: 'student_goals' }, { table: 'rapport_cards' },
+    { table: 'grade_categories' }, { table: 'student_goals' }, { table: 'koran_turns' }, { table: 'rapport_cards' },
     { table: 'rapport_goals' }, { table: 'rapport_goal_marks' }, { table: 'rapport_card_seen' },
     { table: 'calendar_events' }, { table: 'class_sessions' }, { table: 'oudercontact_slots' }, { table: 'oudercontact_skips' },
     { table: 'feedback' }, { table: 'audit_logs' },
