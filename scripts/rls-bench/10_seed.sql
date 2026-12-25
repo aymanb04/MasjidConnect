@@ -105,6 +105,8 @@ BEGIN
   INSERT INTO announcements (tenant_id, created_by, title, content, audience, is_published) VALUES (t, adm, 'Welkom', 'Hallo', 'school', true) RETURNING id INTO tmp; PERFORM bench.reg('announcements', tmp, s);
   INSERT INTO calendar_events (tenant_id, title, starts_on, ends_on) VALUES (t, 'Uitstap', '2026-12-12', '2026-12-12') RETURNING id INTO tmp; PERFORM bench.reg('calendar_events', tmp, s);
   INSERT INTO audit_logs (tenant_id, user_id, action) VALUES (t, adm, 'bench') RETURNING id INTO tmp; PERFORM bench.reg('audit_logs', tmp, s);
+  INSERT INTO parent_mail_log (tenant_id, week_start, email_hash) VALUES (t, '2026-12-14', 'bench') RETURNING id INTO tmp; PERFORM bench.reg('parent_mail_log', tmp, s);
+  INSERT INTO parent_mail_optout (tenant_id, email_hash) VALUES (t, 'bench') RETURNING id INTO tmp; PERFORM bench.reg('parent_mail_optout', tmp, s);
   INSERT INTO feedback (tenant_id, user_id, message, type) VALUES (t, tch, 'idee', 'suggestie') RETURNING id INTO tmp; PERFORM bench.reg('feedback', tmp, s);
   INSERT INTO invitations (tenant_id, email, role, invited_by, token) VALUES (t, 'nieuw.' || lower(s) || '@bench.test', 'teacher', adm, 'tok-' || s) RETURNING id INTO tmp; PERFORM bench.reg('invitations', tmp, s);
   INSERT INTO payments (tenant_id, amount, status) VALUES (t, 500, 'paid') RETURNING id INTO tmp; PERFORM bench.reg('payments', tmp, s);

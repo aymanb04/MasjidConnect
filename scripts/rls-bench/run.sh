@@ -159,6 +159,9 @@ chart56=$(echo "SELECT (SELECT count(*) FROM fee_payments WHERE family_id IS NOT
 if [ "$before56" = "$after56" ] && [ "$before56" -gt 0 ] && [ "$chart56" = "0/true/true" ]; then
   echo "PASS  56 keeps all $after56 lidgeld payments, removes chart payments and both pay tables"; ok56=1
 else echo "FAIL  56: lidgeld $before56 -> $after56, chart/staff_pay gone/payroll gone = $chart56"; ok56=0; fi
+echo "── Monday mail (67)"
+mail67=$(q < scripts/rls-bench/60_weekly_mail.sql) || { echo "FAIL  60_weekly_mail.sql"; exit 1; }
+echo "$mail67"
 echo "── lesdoelen (58)"
 doelen=$(q < scripts/rls-bench/51_lesdoelen.sql) || { echo "FAIL  51_lesdoelen.sql"; exit 1; }
 echo "$doelen"
@@ -224,6 +227,9 @@ q < supabase/65_rollback.sql >/dev/null || { echo "FAIL  65_rollback.sql"; exit 
 after65=$(echo "SELECT count(*) FROM category_scores" | q)
 ( echo "SET check_function_bodies = off;"; cat supabase/65_scores_per_semester.sql ) | q >/dev/null || { echo "FAIL  re-applying 65"; exit 1; }
 [ "$before65" = "$after65" ] && echo "PASS  65_rollback keeps the $after65 scores of semester 1" || echo "FAIL  65_rollback: $before65 -> $after65 scores"
+q < supabase/67_rollback.sql >/dev/null || { echo "FAIL  67_rollback.sql"; exit 1; }
+gone67=$(echo "SELECT to_regclass('public.parent_mail_log') IS NULL AND to_regclass('public.parent_mail_optout') IS NULL AND to_regprocedure('public.set_weekly_mail(boolean)') IS NULL" | q)
+[ "$gone67" = "t" ] && echo "PASS  67_rollback removes the Monday mail" || echo "FAIL  67_rollback leaves something behind"
 echo "── re-applied: $walls walls on $tables tables"
 
 q <<'SQL'
@@ -281,6 +287,8 @@ echo "$coll" | grep -q "^PASS" || { echo "FAIL  attendance of a colleague checks
 [ "$gone66" = "t" ]        || { echo "FAIL  66_rollback (above)"; fail=1; }
 echo "$ouder" | grep -q "^FAIL" && { echo "FAIL  oudercontact checks (above)"; fail=1; }
 echo "$ouder" | grep -q "^PASS" || { echo "FAIL  oudercontact checks printed nothing"; fail=1; }
+echo "$mail67" | grep -q "^FAIL" && { echo "FAIL  Monday mail checks (above)"; fail=1; }
+echo "$mail67" | grep -q "^PASS" || { echo "FAIL  Monday mail checks printed nothing"; fail=1; }
 echo "$doelen" | grep -q "^FAIL" && { echo "FAIL  lesdoelen checks (above)"; fail=1; }
 echo "$doelen" | grep -q "^PASS" || { echo "FAIL  lesdoelen checks printed nothing"; fail=1; }
 echo "$ensure" | grep -q "^FAIL" && { echo "FAIL  rapport_doelen_ensure checks (above)"; fail=1; }
@@ -302,6 +310,7 @@ echo "$seen61" | grep -q "^FAIL" && { echo "FAIL  rapport bekeken checks (above)
 echo "$seen61" | grep -q "^PASS" || { echo "FAIL  rapport bekeken checks printed nothing"; fail=1; }
 [ "$gone61" = "t" ]        || { echo "FAIL  migration 61 rollback check (above)"; fail=1; }
 [ "$ok58" = "1" ]          || { echo "FAIL  migration 58 rollback check (above)"; fail=1; }
+[ "$gone67" = "t" ]        || { echo "FAIL  67_rollback (above)"; fail=1; }
 [ "$changed50" = "0" ]     || { echo "FAIL  migration 50 changes $changed50 outcomes for active people"; fail=1; }
 [ "$left" = "0" ]          || { echo "FAIL  rollback left $left walls"; fail=1; }
 [ "$walls" = "$tables" ]   || { echo "FAIL  $walls walls for $tables tables"; fail=1; }
