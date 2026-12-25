@@ -60,7 +60,7 @@ export function ReadyCheck({ tenantId, yearId, semester }: { tenantId: string; y
                 )}
                 {c.missing.length > 0 && (
                   <p className="mt-0.5 text-amber-800">
-                    Nog geen punt: {c.missing.map(m => `${m.part} (${m.all ? 'niemand' : m.pupils === 1 ? '1 leerling' : `${m.pupils} leerlingen`})`).join(', ')}.{' '}
+                    Nog geen punt: {c.missing.map(m => `${m.part} (${m.all ? 'niemand' : m.pupils === 1 ? '1 leerling' : `${m.pupils} leerlingen`}, in te vullen bij ${m.where})`).join(', ')}.{' '}
                     <Link href={`/klassen/${c.id}/scores`} className="font-medium underline">Puntenlijst openen</Link>
                   </p>
                 )}
